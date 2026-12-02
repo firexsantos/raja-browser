@@ -1,6 +1,6 @@
 """Pengelola password.
 
-- Disimpan terenkripsi (Fernet/AES) di ~/.local/share/fusi/passwords.enc
+- Disimpan terenkripsi (Fernet/AES) di ~/.local/share/raja-browser/passwords.enc
 - Kunci enkripsi disimpan di keyring sistem (GNOME Keyring / KWallet lewat Secret Service).
   Jika keyring tidak tersedia, kunci disimpan di file dengan izin 0600.
 - Isi otomatis & tawaran simpan memakai skrip di "ApplicationWorld" (dunia JavaScript
@@ -51,13 +51,15 @@ class PasswordStore(QObject):
             col = secretstorage.get_default_collection(conn)
             if col.is_locked():
                 col.unlock()
-            attrs = {"application": "fusi-browser", "purpose": "password-store"}
+            attrs = {"application": "raja-browser", "purpose": "password-store"}
             found = list(col.search_items(attrs))
             if found:
                 key = found[0].get_secret()
             else:
-                key = Fernet.generate_key()
-                col.create_item("Fusi Browser password key", attrs, key)
+                # kunci dari nama lama (Fusi) dipakai ulang supaya password lama tetap terbaca
+                old = list(col.search_items({"application": "fusi-browser", "purpose": "password-store"}))
+                key = old[0].get_secret() if old else Fernet.generate_key()
+                col.create_item("Raja Browser password key", attrs, key)
             self.key_location = "keyring sistem"
         except Exception:
             key = None
@@ -147,7 +149,7 @@ def _qwebchannel_js():
 
 FORM_JS = r"""
 (function(){
-  if (window.__fusiForms) return; window.__fusiForms = true;
+  if (window.__rajaForms) return; window.__rajaForms = true;
   function visible(e){ return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }
   function pwFields(){ return [...document.querySelectorAll('input[type=password]')].filter(visible); }
   function userFieldFor(pw){
@@ -168,8 +170,8 @@ FORM_JS = r"""
     el.dispatchEvent(new Event('change', {bubbles:true}));
   }
   new QWebChannel(qt.webChannelTransport, function(ch){
-    const fusi = ch.objects.fusi;
-    window.__fusiFill = function(user, pass){
+    const raja = ch.objects.raja;
+    window.__rajaFill = function(user, pass){
       const pws = pwFields(); if (!pws.length) return false;
       const u = userFieldFor(pws[0]);
       if (u && user) setVal(u, user);
@@ -183,7 +185,7 @@ FORM_JS = r"""
       const u = userFieldFor(pw);
       const key = (u ? u.value : '') + '\u0000' + pw.value;
       if (key === lastSent) return; lastSent = key;
-      fusi.formSubmitted(u ? u.value : '', pw.value);
+      raja.formSubmitted(u ? u.value : '', pw.value);
     }
     document.addEventListener('submit', report, true);
     document.addEventListener('click', e => {
@@ -193,7 +195,7 @@ FORM_JS = r"""
       if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') report();
     }, true);
     let found = false, t = null;
-    function check(){ if (!found && pwFields().length){ found = true; fusi.passwordFieldFound(); } }
+    function check(){ if (!found && pwFields().length){ found = true; raja.passwordFieldFound(); } }
     check();
     new MutationObserver(() => { clearTimeout(t); t = setTimeout(check, 400); })
       .observe(document.documentElement, {childList:true, subtree:true});
@@ -204,7 +206,7 @@ FORM_JS = r"""
 
 def form_script():
     sc = QWebEngineScript()
-    sc.setName("fusi-forms")
+    sc.setName("raja-forms")
     sc.setSourceCode(_qwebchannel_js() + "\n" + FORM_JS)
     sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
     sc.setWorldId(WORLD)
@@ -213,7 +215,7 @@ def form_script():
 
 
 def fill_js(user, password):
-    return "window.__fusiFill && window.__fusiFill(%s, %s)" % (json.dumps(user), json.dumps(password))
+    return "window.__rajaFill && window.__rajaFill(%s, %s)" % (json.dumps(user), json.dumps(password))
 
 
 class FormBridge(QObject):

@@ -1,13 +1,27 @@
 """Konfigurasi dinamis: settings.json dipantau dan perubahan diterapkan langsung."""
 import copy
 import json
+import shutil
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QFileSystemWatcher, Signal
 
-APP_NAME = "Fusi"
-CONFIG_DIR = Path.home() / ".config" / "fusi"
-DATA_DIR = Path.home() / ".local" / "share" / "fusi"
+APP_NAME = "Raja Browser"
+APP_ID = "raja-browser"
+CONFIG_DIR = Path.home() / ".config" / APP_ID
+DATA_DIR = Path.home() / ".local" / "share" / APP_ID
+
+# Nama lama (sebelum berganti nama menjadi Raja Browser) — dipindahkan otomatis.
+_OLD_DIRS = [(Path.home() / ".config" / "fusi", CONFIG_DIR),
+             (Path.home() / ".local" / "share" / "fusi", DATA_DIR)]
+
+
+def migrate_old_dirs():
+    """Pindahkan data dari ~/.config/fusi dan ~/.local/share/fusi ke folder baru (sekali saja)."""
+    for old, new in _OLD_DIRS:
+        if old.is_dir() and not new.exists():
+            new.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(old), str(new))
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 USERSCRIPTS_DIR = CONFIG_DIR / "userscripts"
 USERSTYLES_DIR = CONFIG_DIR / "userstyles"
@@ -118,6 +132,7 @@ def _merge(base, override):
 
 def load_raw():
     """Baca konfigurasi tanpa Qt (dipakai sebelum QApplication dibuat)."""
+    migrate_old_dirs()
     try:
         return _merge(DEFAULTS, json.loads(SETTINGS_FILE.read_text("utf-8")))
     except (OSError, ValueError):
@@ -130,6 +145,7 @@ class Config(QObject):
 
     def __init__(self):
         super().__init__()
+        migrate_old_dirs()
         for d in (CONFIG_DIR, DATA_DIR, USERSCRIPTS_DIR, USERSTYLES_DIR):
             d.mkdir(parents=True, exist_ok=True)
         if not SETTINGS_FILE.exists():

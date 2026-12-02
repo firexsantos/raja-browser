@@ -133,7 +133,7 @@ input:focus{{border-color:{accent}}}
 .tips div{{display:flex;justify-content:space-between}}
 kbd{{background:{card};padding:2px 8px;border-radius:6px;font-family:inherit}}
 </style></head><body>
-<h1>fu<span>si</span></h1>
+<h1>ra<span>ja</span></h1>
 <form onsubmit="event.preventDefault();const q=this.q.value.trim();if(!q)return;if(/^https?:\/\//.test(q))location.href=q;else if(!/\s/.test(q)&&/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(q))location.href='https://'+q;else location.href={json.dumps(engine)}.replace('{{}}',encodeURIComponent(q));">
 <input name="q" autofocus placeholder="Cari di {cfg['search_engine']} atau ketik URL…" autocomplete="off"></form>
 <div class="tips">{tips_html}</div>

@@ -1,4 +1,4 @@
-"""Dialog pengaturan. Semua juga bisa diubah langsung di ~/.config/fusi/settings.json
+"""Dialog pengaturan. Semua juga bisa diubah langsung di ~/.config/raja-browser/settings.json
 (perubahan pada file langsung diterapkan tanpa restart)."""
 import copy
 
@@ -31,7 +31,7 @@ class SettingsDialog(QDialog):
         self.browser = browser
         self.cfg = browser.config
         self.data = copy.deepcopy(self.cfg.data)
-        self.setWindowTitle("Pengaturan Fusi")
+        self.setWindowTitle("Pengaturan Raja Browser")
         self.resize(620, 560)
         lay = QVBoxLayout(self)
         tabs = QTabWidget()

@@ -1,4 +1,4 @@
-# Fusi Browser
+# Raja Browser
 
 Browser desktop ringan yang menggabungkan **mesin Chromium** (kompatibilitas & kecepatan ala Chrome)
 dengan **fitur privasi & kustomisasi ala Firefox**, plus **panel AI** (Claude / ChatGPT / Gemini).
@@ -30,12 +30,12 @@ dengan **fitur privasi & kustomisasi ala Firefox**, plus **panel AI** (Claude / 
 | Pengelola password | Keduanya | Tawaran simpan setelah login, isi otomatis (HTTPS), `Ctrl+Shift+L` pilih akun. Terenkripsi AES, kuncinya di keyring sistem |
 | Impor dari Chrome/Firefox | — | Bookmark, riwayat, password dari Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Firefox (termasuk snap/flatpak), pilih profil |
 | Command palette | VS Code / Arc | `Ctrl+K`: cari tab, bookmark, riwayat, dan semua perintah. Awalan `>` perintah, `@` tab, `*` bookmark, `#` riwayat |
-| Userscript & userstyle | Greasemonkey / Stylus | Taruh `.js` / `.css` di `~/.config/fusi/userscripts` atau `userstyles` (lihat `examples/`) |
+| Userscript & userstyle | Greasemonkey / Stylus | Taruh `.js` / `.css` di `~/.config/raja-browser/userscripts` atau `userstyles` (lihat `examples/`) |
 | Pemantau RAM | — | Status bar menampilkan RAM sebenarnya (PSS) & jumlah tab yang tidur |
 
 ## Serba dinamis
 
-Semua pengaturan ada di `~/.config/fusi/settings.json`. **File ini dipantau**, jadi setiap kali disimpan
+Semua pengaturan ada di `~/.config/raja-browser/settings.json`. **File ini dipantau**, jadi setiap kali disimpan
 perubahan langsung diterapkan tanpa restart: tema, warna aksen, tata letak tab, mesin pencari,
 container, penyedia AI, template prompt, dan **semua shortcut keyboard**.
 Pengecualian: `performance.chromium_flags` baru berlaku setelah browser dibuka ulang.
@@ -54,21 +54,21 @@ Menambah penyedia AI lain cukup dengan satu baris di `ai.providers`, misalnya
 
 ```
 main.py              titik masuk (flag Chromium dipasang sebelum Qt dibuat)
-fusi/config.py       settings.json + pemantau perubahan
-fusi/window.py       jendela utama, navigasi, sesi, riwayat, DevTools, unduhan
-fusi/tabs.py         Tab (lazy view), sidebar tab vertikal
-fusi/profiles.py     container = profil Chromium terpisah, userscript
-fusi/adblock.py      interceptor permintaan jaringan
-fusi/ai_panel.py     panel AI samping + penyuntikan konteks
-fusi/js.py           JavaScript: ekstraksi artikel, reader, halaman tab baru
-fusi/bookmarks.py    bookmark, bilah bookmark, pengelola
-fusi/downloads.py    pengelola unduhan
-fusi/passwords.py    penyimpanan password terenkripsi + jembatan isi otomatis (QWebChannel)
-fusi/importer.py     impor dari Chrome-family & Firefox
-fusi/ff_decrypt.py   dekripsi password Firefox via libnss3 (proses terpisah)
-fusi/palette.py      command palette
-fusi/theme.py        stylesheet dari mode + aksen
-fusi/icons.py        ikon SVG yang mengikuti warna tema
+raja/config.py       settings.json + pemantau perubahan
+raja/window.py       jendela utama, navigasi, sesi, riwayat, DevTools, unduhan
+raja/tabs.py         Tab (lazy view), sidebar tab vertikal
+raja/profiles.py     container = profil Chromium terpisah, userscript
+raja/adblock.py      interceptor permintaan jaringan
+raja/ai_panel.py     panel AI samping + penyuntikan konteks
+raja/js.py           JavaScript: ekstraksi artikel, reader, halaman tab baru
+raja/bookmarks.py    bookmark, bilah bookmark, pengelola
+raja/downloads.py    pengelola unduhan
+raja/passwords.py    penyimpanan password terenkripsi + jembatan isi otomatis (QWebChannel)
+raja/importer.py     impor dari Chrome-family & Firefox
+raja/ff_decrypt.py   dekripsi password Firefox via libnss3 (proses terpisah)
+raja/palette.py      command palette
+raja/theme.py        stylesheet dari mode + aksen
+raja/icons.py        ikon SVG yang mengikuti warna tema
 ```
 
 ## Pengujian
@@ -83,5 +83,5 @@ fusi/icons.py        ikon SVG yang mengikuti warna tema
   pakai login email atau Apple.
 - Password Firefox yang dilindungi *Primary Password* tidak bisa diimpor. Nonaktifkan Primary Password
   di Firefox dulu.
-- Password disimpan di `passwords.enc`. Kunci enkripsinya ada di keyring sistem dengan nama "Fusi Browser password key".
-- Data disimpan di `~/.local/share/fusi/` (profil, cache, sesi, riwayat, daftar blokir).
+- Password disimpan di `passwords.enc`. Kunci enkripsinya ada di keyring sistem dengan nama "Raja Browser password key".
+- Data disimpan di `~/.local/share/raja-browser/` (profil, cache, sesi, riwayat, daftar blokir).

@@ -1,4 +1,4 @@
-"""Jendela utama browser Fusi."""
+"""Jendela utama Raja Browser."""
 import json
 import os
 import re
@@ -518,7 +518,7 @@ class MainWindow(QMainWindow):
         page.findTextFinished.connect(self._on_find_result)
         if tab.container != P.AI:
             channel = QWebChannel(page)
-            channel.registerObject("fusi", FormBridge(tab))
+            channel.registerObject("raja", FormBridge(tab))
             page.setWebChannel(channel, WORLD)
 
     def close_tab(self, tab):
@@ -1208,7 +1208,10 @@ class MainWindow(QMainWindow):
         created = []
         for t in tabs:
             container = t.get("container") if t.get("container") in names else P.DEFAULT
-            created.append(self.new_tab(QUrl(t["url"]), container=container, title=t.get("title"),
+            url = QUrl(t["url"])
+            if url.isLocalFile() and url.path().endswith("/newtab.html"):
+                url = self.newtab_url()   # mis. dari folder lama sebelum ganti nama
+            created.append(self.new_tab(url, container=container, title=t.get("title"),
                                         lazy=True, background=True))
         cur = min(max(0, data.get("current", 0)), len(created) - 1)
         self.tablist.setCurrentItem(created[cur].item)

@@ -116,7 +116,7 @@ class ProfileManager(QObject):
 
     def _install_userscripts(self, p):
         scripts = p.scripts()
-        for s in [x for x in scripts.toList() if x.name().startswith("fusi-user")]:
+        for s in [x for x in scripts.toList() if x.name().startswith("raja-user")]:
             scripts.remove(s)
         items = []
         for f in sorted(USERSCRIPTS_DIR.glob("*.js")):
@@ -130,12 +130,12 @@ class ProfileManager(QObject):
             except OSError:
                 continue
             items.append((f.name, (
-                "(function(){const s=document.createElement('style');s.dataset.fusi=%s;"
+                "(function(){const s=document.createElement('style');s.dataset.raja=%s;"
                 "s.textContent=%s;(document.head||document.documentElement).appendChild(s);})();"
             ) % (json.dumps(f.name), json.dumps(css))))
         for fname, code in items:
             sc = QWebEngineScript()
-            sc.setName("fusi-user:" + fname)
+            sc.setName("raja-user:" + fname)
             sc.setSourceCode(code)
             sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
             sc.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)

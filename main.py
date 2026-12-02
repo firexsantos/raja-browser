@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fusi Browser — jalankan dengan:  ./run.sh   atau   .venv/bin/python main.py [url]"""
+"""Raja Browser — jalankan dengan:  ./run.sh   atau   .venv/bin/python main.py [url]"""
 import os
 import sys
 
-from fusi.config import APP_NAME, load_raw
+from raja.config import APP_ID, APP_NAME, load_raw
 
 
 def main():
@@ -18,16 +18,17 @@ def main():
     from PySide6.QtWidgets import QApplication
     import shiboken6
 
-    QApplication.setApplicationName(APP_NAME)
-    QApplication.setOrganizationName(APP_NAME)
-    QApplication.setDesktopFileName("fusi")
+    # AppDataLocation = ~/.local/share/raja-browser (sama dengan DATA_DIR), jadi folder
+    # bawaan Qt WebEngine ikut rapi di sana. Judul jendela diatur sendiri oleh MainWindow.
+    QApplication.setApplicationName(APP_ID)
+    QApplication.setDesktopFileName(APP_ID)
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon.fromTheme("web-browser"))
 
-    from fusi.adblock import AdBlocker
-    from fusi.config import Config
-    from fusi.profiles import ProfileManager
-    from fusi.window import MainWindow
+    from raja.adblock import AdBlocker
+    from raja.config import Config
+    from raja.profiles import ProfileManager
+    from raja.window import MainWindow
 
     config = Config()
     adblocker = AdBlocker(config)

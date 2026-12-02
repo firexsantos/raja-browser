@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Pasang Fusi ke menu aplikasi (launcher desktop).
+# Pasang Raja Browser ke menu aplikasi (launcher desktop).
 DIR="$(cd "$(dirname "$0")" && pwd)"
-mkdir -p ~/.local/share/applications
-cat > ~/.local/share/applications/fusi.desktop <<DESK
+APPS=~/.local/share/applications
+mkdir -p "$APPS"
+rm -f "$APPS/fusi.desktop"   # launcher dari nama lama
+cat > "$APPS/raja-browser.desktop" <<DESK
 [Desktop Entry]
-Name=Fusi Browser
+Name=Raja Browser
 Comment=Browser ringan: Chromium + privasi ala Firefox + panel AI
 Exec=$DIR/run.sh %U
 Icon=web-browser
@@ -12,7 +14,7 @@ Terminal=false
 Type=Application
 Categories=Network;WebBrowser;
 MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
-StartupWMClass=fusi
+StartupWMClass=raja-browser
 DESK
-update-desktop-database ~/.local/share/applications 2>/dev/null
-echo "Fusi terpasang di menu aplikasi."
+update-desktop-database "$APPS" 2>/dev/null
+echo "Raja Browser terpasang di menu aplikasi."

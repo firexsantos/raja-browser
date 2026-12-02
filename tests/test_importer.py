@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives import hashes, padding  # noqa: E402
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: E402
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC  # noqa: E402
 
-from fusi import importer as I  # noqa: E402
+from raja import importer as I  # noqa: E402
 
 
 def chrome_encrypt(text, secret, prefix=b"v11", domain_hash=False):
@@ -55,7 +55,7 @@ def test_chrome_profile(tmp):
                 ("https://login.example.com/", "budi", chrome_encrypt("pw", b"peanuts", b"v10", True)))
     con.commit()
     con.close()
-    src = I.Source("chromium", "Google Chrome", "Default", cp, "fusi-test-no-keyring")
+    src = I.Source("chromium", "Google Chrome", "Default", cp, "raja-test-no-keyring")
     assert I.import_bookmarks(src) == [
         ("GitHub", "https://github.com/", "Dari Google Chrome / Bilah bookmark"),
         ("Jira", "https://jira.example.com/", "Dari Google Chrome / Bilah bookmark / Kerja")]
