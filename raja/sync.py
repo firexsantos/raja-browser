@@ -442,8 +442,13 @@ class SyncDialog(QDialog):
         cfg = browser.config
         self.setWindowTitle("Sinkronisasi")
         v = QVBoxLayout(self)
+        v.setContentsMargins(20, 18, 20, 16)
+        v.setSpacing(12)
+        from PySide6.QtWidgets import QGridLayout, QFrame
         row = QHBoxLayout()
-        self.r_cloud = QRadioButton(f"{CLOUD_NAME} (akun)")
+        row.setSpacing(16)
+        row.addWidget(QLabel("Sinkronkan ke:"))
+        self.r_cloud = QRadioButton(CLOUD_NAME)
         self.r_server = QRadioButton("Server sendiri (VPS)")
         self.r_folder = QRadioButton("Folder cloud")
         grp = QButtonGroup(self)
@@ -453,17 +458,27 @@ class SyncDialog(QDialog):
         row.addStretch()
         v.addLayout(row)
         self.r_cloud.setVisible(bool(CLOUD_SERVER))
+
+        # penjelasan: satu label membungkus penuh lebar dialog (di luar form, agar tidak terpotong)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet("color: palette(mid);")
+        v.addWidget(self.note)
+
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setStyleSheet("color: palette(mid);")
+        v.addWidget(line)
+
         self.pages = QStackedWidget()
         v.addWidget(self.pages)
 
-        # --- halaman server
+        # --- halaman server / cloud
         ps = QWidget()
         f = QFormLayout(ps)
-        self.srv_note = QLabel("Data dienkripsi di browser sebelum dikirim. Server hanya menyimpan data "
-                               "terenkripsi dan tidak pernah menerima password Anda.\nJangan lupa password: "
-                               "tanpa itu data tidak bisa dibuka — bahkan oleh admin server.")
-        self.srv_note.setWordWrap(True)
-        f.addRow(self.srv_note)
+        f.setContentsMargins(0, 0, 0, 0)
+        f.setHorizontalSpacing(12)
+        f.setVerticalSpacing(8)
         self.url = QLineEdit(cfg.get("sync.server_url", ""), placeholderText="https://sync.domainanda.com")
         self.url_label = QLabel("Alamat server")
         f.addRow(self.url_label, self.url)
@@ -476,7 +491,6 @@ class SyncDialog(QDialog):
         self.invite = QLineEdit(placeholderText="jika server meminta kode undangan")
         self.invite_label = QLabel("Kode undangan")
         f.addRow(self.invite_label, self.invite)
-        brow = QHBoxLayout()
         self.btn_login = QPushButton("Masuk", objectName="primary")
         self.btn_reg = QPushButton("Daftar akun baru")
         self.btn_logout = QPushButton("Keluar")
@@ -485,19 +499,23 @@ class SyncDialog(QDialog):
         self.btn_reg.clicked.connect(lambda: self._account("register"))
         self.btn_logout.clicked.connect(self._logout)
         self.btn_delacc.clicked.connect(self._delete_account)
+        brow = QHBoxLayout()
+        brow.setSpacing(6)
         for b in (self.btn_login, self.btn_reg, self.btn_logout, self.btn_delacc):
             brow.addWidget(b)
         brow.addStretch()
         f.addRow("", brow)
         self.acct = QLabel()
+        self.acct.setWordWrap(True)
         f.addRow("", self.acct)
         self.pages.addWidget(ps)
 
         # --- halaman folder
         pf = QWidget()
         f2 = QFormLayout(pf)
-        f2.addRow(QLabel("Pilih folder yang disinkronkan layanan cloud Anda. Di komputer lain, pilih folder\n"
-                         "yang sama dan frasa sandi yang sama."))
+        f2.setContentsMargins(0, 0, 0, 0)
+        f2.setHorizontalSpacing(12)
+        f2.setVerticalSpacing(8)
         frow = QHBoxLayout()
         self.folder = QLineEdit(cfg.get("sync.folder", ""))
         pick = QPushButton("Pilih…")
@@ -510,23 +528,39 @@ class SyncDialog(QDialog):
         f2.addRow("Frasa sandi", self.fpw)
         self.pages.addWidget(pf)
 
-        # --- umum
-        f3 = QFormLayout()
+        line2 = QFrame()
+        line2.setFrameShape(QFrame.Shape.HLine)
+        line2.setStyleSheet("color: palette(mid);")
+        v.addWidget(line2)
+
+        # --- pilihan data (dua kolom) + interval
+        v.addWidget(QLabel("Data yang disinkronkan:"))
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(24)
         items = cfg.get("sync.items", {})
         self.cbs = {}
-        for key, text, default in (("bookmarks", "Bookmark", True), ("passwords", "Password", True),
-                                   ("settings", "Pengaturan dan tema", True), ("history", "Riwayat", False)):
+        entries = (("bookmarks", "Bookmark", True), ("passwords", "Password", True),
+                   ("settings", "Pengaturan dan tema", True), ("history", "Riwayat", False))
+        for i, (key, text, default) in enumerate(entries):
             cb = QCheckBox(text, checked=bool(items.get(key, default)))
             self.cbs[key] = cb
-            f3.addRow("", cb)
+            grid.addWidget(cb, i // 2, i % 2)
+        v.addLayout(grid)
+        irow = QHBoxLayout()
+        irow.addWidget(QLabel("Sinkron tiap"))
         self.interval = QSpinBox(minimum=1, maximum=240, suffix=" menit", value=int(cfg.get("sync.interval_min", 10)))
-        f3.addRow("Sinkron tiap", self.interval)
+        self.interval.setMaximumWidth(140)
+        irow.addWidget(self.interval)
+        irow.addStretch()
+        v.addLayout(irow)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        f3.addRow(self.status)
-        v.addLayout(f3)
+        self.status.setStyleSheet("color: palette(mid);")
+        v.addWidget(self.status)
         bb = QDialogButtonBox()
-        self.btn_on = bb.addButton("Aktifkan dan sinkronkan sekarang", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.btn_on = bb.addButton("Aktifkan sekarang", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.btn_on.setMinimumWidth(self.btn_on.sizeHint().width() + 28)
         off = bb.addButton("Nonaktifkan", QDialogButtonBox.ButtonRole.DestructiveRole)
         bb.addButton("Tutup", QDialogButtonBox.ButtonRole.RejectRole)
         self.btn_on.clicked.connect(self._enable)
@@ -565,16 +599,24 @@ class SyncDialog(QDialog):
 
     def _mode_changed(self, *_):
         cloud = self.r_cloud.isChecked()
-        self.pages.setCurrentIndex(1 if self.r_folder.isChecked() else 0)
-        # mode Raja Cloud: alamat server sudah tetap, jadi kolom URL disembunyikan
+        folder = self.r_folder.isChecked()
+        self.pages.setCurrentIndex(1 if folder else 0)
+        # mode Raja Cloud: alamat server sudah tetap, jadi kolom URL & undangan disembunyikan
         self.url.setVisible(not cloud)
         self.url_label.setVisible(not cloud)
         self.invite.setVisible(not cloud)
         self.invite_label.setVisible(not cloud)
-        if cloud:
-            self.srv_note.setText(f"Backup & sinkron ke {CLOUD_NAME}. Data dienkripsi di perangkat Anda dengan "
-                                  "password akun — server kami tidak bisa membacanya.\nJangan lupa password: "
-                                  "tanpa itu data tidak bisa dibuka.")
+        if folder:
+            self.note.setText("Pilih folder yang disinkronkan layanan cloud Anda (Google Drive, Dropbox, …). "
+                              "Di komputer lain, pilih folder dan frasa sandi yang sama. Data dienkripsi sebelum disimpan.")
+        elif cloud:
+            self.note.setText(f"Backup & sinkron ke {CLOUD_NAME}. Data dienkripsi di perangkat Anda dengan "
+                              "password akun — server tidak bisa membacanya. Jangan lupa password: tanpa itu "
+                              "data tidak bisa dibuka.")
+        else:
+            self.note.setText("Sinkron ke server Anda sendiri. Data dienkripsi di browser sebelum dikirim; server "
+                              "hanya menyimpan data terenkripsi dan tidak pernah menerima password. "
+                              "Jangan lupa password: tanpa itu data tidak bisa dibuka.")
 
     def _is_cloud(self):
         return self.r_cloud.isChecked()

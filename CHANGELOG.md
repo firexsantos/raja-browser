@@ -2,6 +2,13 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Dialog Sinkronisasi berantakan: teks penjelasan terpotong dan menimpa baris pilihan mode, tombol
+  utama terpotong. Tata letak dirombak: penjelasan membungkus penuh, ada pemisah, pilihan data dua
+  kolom, dan tombol "Aktifkan sekarang" tampil utuh.
+
 ## [0.9.1] - 2026-12-02
 
 ### Diperbaiki
