@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.5.2] - 2026-12-02
 
 ### Ditambahkan
 - Identitas visual baru: ikon mahkota emas di atas ungu kerajaan, dan logo dengan wordmark serif.
