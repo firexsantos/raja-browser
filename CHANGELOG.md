@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.2] - 2026-12-02
 
 ### Diperbaiki
 - Dialog Sinkronisasi berantakan: teks penjelasan terpotong dan menimpa baris pilihan mode, tombol
