@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.5.1] - 2026-12-02
 
 ### Ditambahkan
 - Kartu saran password saat kolom login/daftar diklik: avatar, username, dan situs asal.
