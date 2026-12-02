@@ -118,13 +118,21 @@ def newtab_html(cfg):
             ("Panel AI", sc["ai_panel"]), ("Kirim halaman ke AI", sc["ai_send_page"]),
             ("Reader mode", sc["reader"]), ("DevTools", sc["devtools"]),
             ("Pengaturan", sc["settings"]), ("Sembunyikan sidebar", sc["toggle_sidebar"])]
+    try:
+        from . import resource_path
+        crown = resource_path("assets", "raja.svg").read_text("utf-8")
+    except OSError:
+        crown = ""
+    gold = "#e6c46e" if dark else "#9a6f22"
     tips_html = "".join(f"<div><span>{t}</span><kbd>{k}</kbd></div>" for t, k in tips)
     return rf"""<!doctype html><html><head><meta charset="utf-8"><title>Tab Baru</title>
 <style>
 body{{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
  background:radial-gradient(circle at 30% 20%, {accent}33, transparent 50%),{bg};color:{fg};font-family:system-ui,sans-serif}}
-h1{{font-weight:800;font-size:56px;margin:0 0 24px;letter-spacing:-2px}}
-h1 span{{color:{accent}}}
+.brand{{display:flex;align-items:center;gap:18px;margin:0 0 28px}}
+.brand svg{{width:76px;height:76px;filter:drop-shadow(0 8px 20px #0005)}}
+h1{{font:600 64px/1 'EB Garamond','Cormorant Garamond',Georgia,'Times New Roman',serif;margin:0;letter-spacing:.5px}}
+h1 small{{display:block;font:500 13px/1 system-ui,sans-serif;letter-spacing:7px;color:{gold};margin-top:8px}}
 form{{width:min(640px,90vw)}}
 input{{width:100%;box-sizing:border-box;padding:16px 22px;font-size:18px;border-radius:999px;border:2px solid transparent;
  background:{card};color:{fg};outline:none;box-shadow:0 6px 30px #0003}}
@@ -133,7 +141,7 @@ input:focus{{border-color:{accent}}}
 .tips div{{display:flex;justify-content:space-between}}
 kbd{{background:{card};padding:2px 8px;border-radius:6px;font-family:inherit}}
 </style></head><body>
-<h1>ra<span>ja</span></h1>
+<div class="brand">{crown}<h1>Raja<small>BROWSER</small></h1></div>
 <form onsubmit="event.preventDefault();const q=this.q.value.trim();if(!q)return;if(/^https?:\/\//.test(q))location.href=q;else if(!/\s/.test(q)&&/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(q))location.href='https://'+q;else location.href={json.dumps(engine)}.replace('{{}}',encodeURIComponent(q));">
 <input name="q" autofocus placeholder="Cari di {cfg['search_engine']} atau ketik URL…" autocomplete="off"></form>
 <div class="tips">{tips_html}</div>

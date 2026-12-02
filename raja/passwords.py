@@ -125,7 +125,8 @@ class PasswordStore(QObject):
         k = _host_key(host)
         if not k:
             return []
-        return [e for e in self.entries if e["host"] == k or k.endswith("." + e["host"])]
+        # hanya domain yang persis sama (www. diabaikan)
+        return [e for e in self.entries if e["host"] == k]
 
     def related(self, host):
         """Akun dari domain dasar yang sama (mis. siakad.rokania.ac.id untuk portal.rokania.ac.id),
@@ -314,7 +315,7 @@ class FormBridge(QObject):
 
 # ---------------------------------------------------------------- pengelola
 class PasswordManager(QDialog):
-    def __init__(self, browser):
+    def __init__(self, browser, search=""):
         super().__init__(browser)
         self.store = browser.passwords
         self.setWindowTitle("Pengelola Password")
@@ -349,6 +350,8 @@ class PasswordManager(QDialog):
         row.addWidget(self.info)
         v.addLayout(row)
         self.store.changed.connect(self.refresh)
+        if search:
+            self.search.setText(search)
         self.refresh()
 
     def _entry(self):

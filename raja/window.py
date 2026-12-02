@@ -1576,7 +1576,7 @@ class MainWindow(QMainWindow):
         host = tab.current_url().host()
         try:
             exact = self.passwords.for_host(host)
-            related = self.passwords.related(host)
+            related = self.passwords.related(host) if self.config.get("passwords.suggest_related") else []
         except Exception:
             exact, related = [], []
         if not exact and not related and not is_new:
@@ -1593,13 +1593,16 @@ class MainWindow(QMainWindow):
             m.strong_password(pw, lambda: self._use_generated(tab, pw))
         if exact:
             m.header(f"Password tersimpan · {host}")
-            for c in exact[:12]:
+            for c in exact[:6]:
                 m.account(c["username"], c["host"], lambda c=c: self._fill(tab, c))
         if related:
-            m.header(f"Dari situs lain di {self._base(host)}")
-            for c in sorted(related, key=lambda e: (e["host"], e["username"]))[:20]:
+            m.header(f"Dari subdomain lain di {self._base(host)}")
+            for c in sorted(related, key=lambda e: (e["host"], e["username"]))[:4]:
                 m.account(c["username"], c["host"], lambda c=c: self._fill(tab, c))
         m.addSeparator()
+        total = len(exact) + len(related)
+        if total > len(exact[:6]) + len(related[:4]):
+            m.addAction(f"Tampilkan semua ({total} akun)…", lambda: self.open_passwords(search=host))
         m.addAction("Kelola password…", self.open_passwords)
         z = tab.view.zoomFactor()
         pos = tab.view.mapToGlobal(QPoint(int(x * z), int((y + h) * z) + 4))
@@ -1630,7 +1633,7 @@ class MainWindow(QMainWindow):
         host = tab.current_url().host()
         try:
             creds = self.passwords.for_host(host)
-            related = self.passwords.related(host)
+            related = self.passwords.related(host) if self.config.get("passwords.suggest_related") else []
         except Exception as e:
             self.flash(f"Password tidak bisa dibuka: {e}")
             creds, related = [], []
@@ -1691,9 +1694,9 @@ class MainWindow(QMainWindow):
         elif answer == "never":
             self.config.set("passwords.never", list(self.config.get("passwords.never", [])) + [host])
 
-    def open_passwords(self):
+    def open_passwords(self, search=""):
         try:
-            PasswordManager(self).exec()
+            PasswordManager(self, search=search if isinstance(search, str) else "").exec()
         except Exception as e:
             QMessageBox.warning(self, "Password", str(e))
 

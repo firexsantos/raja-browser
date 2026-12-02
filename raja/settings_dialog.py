@@ -106,6 +106,10 @@ class SettingsDialog(QDialog):
         self.strip = QCheckBox("Hapus parameter pelacak dari URL (utm_, fbclid, gclid…)")
         self.strip.setChecked(d["privacy"]["strip_tracking_params"])
         f.addRow("", self.strip)
+        self.pw_related = QCheckBox("Tawarkan juga password dari subdomain lain (mis. akun siakad.kampus.ac.id\n"
+                                    "di portal.kampus.ac.id)")
+        self.pw_related.setChecked(bool(d.get("passwords", {}).get("suggest_related", False)))
+        f.addRow("", self.pw_related)
         from .dns import PROVIDERS
         self.dns = QComboBox()
         for key, (label, _url) in PROVIDERS.items():
@@ -181,6 +185,7 @@ class SettingsDialog(QDialog):
         d["privacy"]["dns_custom"] = self.dns_custom.text().strip()
         d["privacy"].update(block_third_party_cookies=self.cookies.isChecked(),
                             do_not_track=self.dnt.isChecked(), strip_tracking_params=self.strip.isChecked())
+        d.setdefault("passwords", {})["suggest_related"] = self.pw_related.isChecked()
         d["containers"] = _parse_kv(self.containers.toPlainText())
         d["ai"]["providers"] = _parse_kv(self.providers.toPlainText()) or d["ai"]["providers"]
         d["ai"]["default"] = self.ai_default.text().strip() or next(iter(d["ai"]["providers"]))

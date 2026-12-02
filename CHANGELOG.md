@@ -2,6 +2,18 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- Identitas visual baru: ikon mahkota emas di atas ungu kerajaan, dan logo dengan wordmark serif.
+  Dipakai di jendela, halaman tab baru, installer Windows, dan paket .deb (ikon 16–512 px).
+- README baru dengan logo dan screenshot (mengikuti tema terang/gelap GitHub).
+
+### Diubah
+- Saran password kini hanya untuk domain yang persis sama dengan halaman yang dibuka. Saran dari
+  subdomain lain bisa diaktifkan di Pengaturan → Privasi. Kartu dibatasi 6 akun, dengan
+  "Tampilkan semua" untuk sisanya.
+
 ## [0.5.1] - 2026-12-02
 
 ### Ditambahkan

@@ -13,11 +13,14 @@ $PY -m PyInstaller packaging/raja.spec --noconfirm --clean --distpath dist --wor
 echo ">> Menyusun paket"
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/bin" "$PKG/usr/share/applications" \
-         "$PKG/usr/share/icons/hicolor/256x256/apps" "$PKG/usr/share/icons/hicolor/scalable/apps" \
+         "$PKG/usr/share/icons/hicolor/scalable/apps" \
          "$PKG/etc/apparmor.d"
 cp -a dist/raja-browser "$PKG/opt/raja-browser"
 ln -s /opt/raja-browser/raja-browser "$PKG/usr/bin/raja-browser"
-cp assets/raja.png "$PKG/usr/share/icons/hicolor/256x256/apps/raja-browser.png"
+for s in 16 24 32 48 64 128 256 512; do
+  mkdir -p "$PKG/usr/share/icons/hicolor/${s}x${s}/apps"
+  cp "assets/icons/raja-$s.png" "$PKG/usr/share/icons/hicolor/${s}x${s}/apps/raja-browser.png"
+done
 cp assets/raja.svg "$PKG/usr/share/icons/hicolor/scalable/apps/raja-browser.svg"
 cp packaging/linux/raja-browser.desktop "$PKG/usr/share/applications/"
 cp packaging/linux/apparmor-raja-browser "$PKG/etc/apparmor.d/raja-browser"

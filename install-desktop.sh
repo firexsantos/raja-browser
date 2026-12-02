@@ -9,7 +9,7 @@ cat > "$APPS/raja-browser.desktop" <<DESK
 Name=Raja Browser
 Comment=Browser ringan: Chromium + privasi ala Firefox + panel AI
 Exec=$DIR/run.sh %U
-Icon=web-browser
+Icon=$DIR/assets/raja.png
 Terminal=false
 Type=Application
 Categories=Network;WebBrowser;
