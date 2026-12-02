@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.6.0] - 2026-12-02
 
 ### Ditambahkan
 - **Fitur bawaan pengganti ekstensi** (tanpa kode pihak ketiga, bisa diatur di Pengaturan → Fitur):
