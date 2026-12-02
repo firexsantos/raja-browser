@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+from PySide6.QtWidgets import (QDialogButtonBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton,
                                QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
 from .config import DATA_DIR
@@ -209,6 +209,10 @@ class DownloadsDialog(QDialog):
         v.addLayout(top)
         self.area = QScrollArea(widgetResizable=True)
         v.addWidget(self.area, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.reject)
+        bb.button(QDialogButtonBox.StandardButton.Close).setText("Tutup")
+        v.addWidget(bb)
         self.mgr.changed.connect(self.rebuild)
         self._timer = QTimer(self, interval=1000, timeout=self._tick)
         self._timer.start()

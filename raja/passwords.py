@@ -360,6 +360,10 @@ class PasswordManager(QDialog):
         self.info = QLabel()
         row.addWidget(self.info)
         v.addLayout(row)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.reject)
+        bb.button(QDialogButtonBox.StandardButton.Close).setText("Tutup")
+        v.addWidget(bb)
         self.store.changed.connect(self.refresh)
         if search:
             self.search.setText(search)
