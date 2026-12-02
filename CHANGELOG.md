@@ -2,6 +2,14 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah
+- Semua kontrol dibuat elegan dan seragam: dropdown berbentuk kapsul dengan chevron, daftar pilihan
+  berupa kartu, spinbox, kotak centang bertanda centang, radio, tombol, kolom teks, scrollbar, tooltip.
+- Pemilih AI di panel samping kini berupa tombol segmen (Claude | ChatGPT | Gemini).
+- Tombol "Sinkronisasi…" ditambahkan di Pengelola Password dan dialog Pengaturan.
+
 ## [0.5.4] - 2026-12-02
 
 ### Diperbaiki

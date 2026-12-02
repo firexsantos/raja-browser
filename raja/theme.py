@@ -1,4 +1,6 @@
 """Tema dinamis yang dibuat dari mode (dark/light) + warna aksen di settings.json."""
+from pathlib import Path
+
 from PySide6.QtGui import QColor, QPalette
 
 
@@ -27,6 +29,100 @@ def qpalette(mode, accent):
     for role in (R.WindowText, R.Text, R.ButtonText):
         pal.setColor(G.Disabled, role, QColor(p["muted"]))
     return pal
+
+
+def _ui_icons(mode, p):
+    """SVG kecil (chevron, centang) berwarna sesuai tema, dipakai stylesheet lewat url()."""
+    from .config import DATA_DIR
+    d = DATA_DIR / "ui" / f"{mode}-{p['accent'].lstrip('#')}"
+    d.mkdir(parents=True, exist_ok=True)
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c}" ' \
+          'stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
+    icons = {
+        "down": svg.format(c=p["muted"], w=2.4, body='<polyline points="6 9 12 15 18 9"/>'),
+        "down_hover": svg.format(c=p["text"], w=2.4, body='<polyline points="6 9 12 15 18 9"/>'),
+        "up": svg.format(c=p["muted"], w=2.4, body='<polyline points="6 15 12 9 18 15"/>'),
+        "check": svg.format(c="#ffffff", w=3.2, body='<polyline points="5 12.5 10 17.5 19 7"/>'),
+        "dot": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffffff"/></svg>',
+    }
+    out = {}
+    for name, body in icons.items():
+        f = d / f"{name}.svg"
+        if not f.exists() or f.read_text() != body:
+            f.write_text(body)
+        out[name] = Path(f).as_posix()
+    return out
+
+
+CONTROLS = """
+/* ---------- kontrol yang elegan (diterapkan terakhir) ---------- */
+QPushButton {{ border-radius: 9px; padding: 7px 16px; }}
+QDialog QPushButton, QWidget#aibar QPushButton {{ background: {surface2}; border: 1px solid {border}; color: {text}; }}
+QDialog QPushButton:hover {{ background: {hover}; border-color: {muted}; }}
+QDialog QPushButton:pressed {{ background: {border}; }}
+QDialog QPushButton:default, QPushButton#primary {{ background: {accent}; border: 1px solid {accent}; color: white;
+    font-weight: 600; }}
+QDialog QPushButton:default:hover, QPushButton#primary:hover {{ background: {accent}; border-color: {text}; }}
+QDialog QPushButton:disabled {{ color: {muted}; background: {surface2}; border-color: {border}; }}
+QDialog QPushButton:flat {{ background: transparent; border: none; }}
+
+QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox {{ background: {surface2}; border: 1px solid {border};
+    border-radius: 9px; padding: 6px 10px; selection-background-color: {accent}; selection-color: white; }}
+QLineEdit:hover, QSpinBox:hover, QPlainTextEdit:hover {{ border-color: {muted}; }}
+QLineEdit:focus, QSpinBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border: 1px solid {accent};
+    background: {surface}; }}
+
+QComboBox {{ background: {surface2}; border: 1px solid {border}; border-radius: 10px;
+    padding: 6px 34px 6px 12px; min-height: 20px; color: {text}; }}
+QComboBox:hover {{ border-color: {muted}; }}
+QComboBox:focus, QComboBox:on {{ border-color: {accent}; background: {surface}; }}
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 30px;
+    border: none; background: transparent; }}
+QComboBox::down-arrow {{ image: url({down}); width: 14px; height: 14px; }}
+QComboBox::down-arrow:hover, QComboBox::down-arrow:on {{ image: url({down_hover}); }}
+QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {border}; border-radius: 10px;
+    padding: 4px; outline: 0; selection-background-color: {accent}; selection-color: white; }}
+QComboBox QAbstractItemView::item {{ min-height: 30px; padding: 2px 10px; border-radius: 7px; }}
+QComboBox QAbstractItemView::item:hover {{ background: {hover}; color: {text}; }}
+QComboBox QAbstractItemView::item:selected {{ background: {accent}; color: white; }}
+
+QSpinBox {{ padding-right: 26px; }}
+QSpinBox::up-button, QSpinBox::down-button {{ subcontrol-origin: border; width: 22px; border: none;
+    background: transparent; border-radius: 6px; margin: 2px 3px; }}
+QSpinBox::up-button {{ subcontrol-position: top right; }}
+QSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {hover}; }}
+QSpinBox::up-arrow {{ image: url({up}); width: 11px; height: 11px; }}
+QSpinBox::down-arrow {{ image: url({down}); width: 11px; height: 11px; }}
+
+QCheckBox, QRadioButton {{ spacing: 9px; padding: 2px 0; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 18px; height: 18px; background: {surface2};
+    border: 1.5px solid {muted}; }}
+QCheckBox::indicator {{ border-radius: 6px; }}
+QRadioButton::indicator {{ border-radius: 10px; }}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {accent}; }}
+QCheckBox::indicator:checked {{ background: {accent}; border-color: {accent}; image: url({check}); }}
+QRadioButton::indicator:checked {{ background: {accent}; border-color: {accent}; image: url({dot}); }}
+QCheckBox::indicator:disabled {{ background: {border}; border-color: {border}; }}
+
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: {border}; border-radius: 3px; min-height: 32px; margin: 0 1px; }}
+QScrollBar::handle:horizontal {{ background: {border}; border-radius: 3px; min-width: 32px; margin: 1px 0; }}
+QScrollBar::handle:hover {{ background: {muted}; }}
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+    width: 0; height: 0; background: transparent; }}
+
+QToolTip {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 8px; padding: 6px 9px; }}
+QTabBar::tab {{ padding: 7px 16px; border-radius: 8px; margin: 2px; }}
+QTabBar::tab:hover:!selected {{ background: {hover}; }}
+QTabWidget::pane {{ border: 1px solid {border}; border-radius: 12px; padding: 8px; background: {surface}; }}
+QHeaderView::section {{ font-weight: 600; }}
+QToolButton#seg {{ padding: 6px 12px; border-radius: 8px; color: {muted}; font-weight: 600; }}
+QToolButton#seg:hover {{ background: {hover}; color: {text}; }}
+QToolButton#seg:checked {{ background: {surface}; color: {text}; border: 1px solid {border}; }}
+QWidget#segbox {{ background: {surface2}; border: 1px solid {border}; border-radius: 10px; }}
+"""
 
 
 def stylesheet(mode, accent):
@@ -121,4 +217,4 @@ QToolBar#bookmarkbar::separator {{ background: {border}; width: 1px; margin: 5px
 QWidget#findbar, QWidget#aibar {{ background: {surface}; border-top: 1px solid {border}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
 QListWidget#tablist {{ background: transparent; border: none; }}
-""".format(**p)
+""".format(**p) + CONTROLS.format(**p, **_ui_icons(mode, p))

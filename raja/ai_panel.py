@@ -5,7 +5,7 @@ Login tersimpan di profil terpisah. Tombol "Halaman" mengirim isi halaman aktif
 ke kotak chat sebagai konteks untuk dikerjakan bersama AI.
 """
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -78,7 +78,15 @@ class AIPanel(QWidget):
         bl.setSpacing(4)
         self.combo = QComboBox()
         self.combo.currentTextChanged.connect(self.show_provider)
+        self.combo.currentTextChanged.connect(self._sync_segments)
         bl.addWidget(self.combo, 1)
+        # tombol segmen (Claude | ChatGPT | Gemini) — dipakai bila penyedia <= 4
+        self.segbox = QWidget(objectName="segbox")
+        self.seg_layout = QHBoxLayout(self.segbox)
+        self.seg_layout.setContentsMargins(3, 3, 3, 3)
+        self.seg_layout.setSpacing(2)
+        self.seg_buttons = {}
+        bl.addWidget(self.segbox, 1)
 
         def btn(text, tip, slot):
             b = QToolButton(toolTip=tip)
@@ -110,11 +118,33 @@ class AIPanel(QWidget):
         idx = self.combo.findText(cur)
         self.combo.setCurrentIndex(max(0, idx))
         self.combo.blockSignals(False)
+        for b in self.seg_buttons.values():
+            b.deleteLater()
+        self.seg_buttons = {}
+        names = list(self.providers().keys())
+        use_seg = 0 < len(names) <= 4
+        self.segbox.setVisible(use_seg)
+        self.combo.setVisible(not use_seg)
+        if use_seg:
+            for name in names:
+                b = QToolButton(text=name, objectName="seg", checkable=True)
+                b.setAutoExclusive(True)
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                b.clicked.connect(lambda _=False, n=name: self.combo.setCurrentText(n))
+                self.seg_layout.addWidget(b)
+                self.seg_buttons[name] = b
+            self._sync_segments(self.combo.currentText())
         for name in list(self.views):
             if name not in self.providers():
                 v = self.views.pop(name)
                 self.stack.removeWidget(v)
                 v.deleteLater()
+
+    def _sync_segments(self, name):
+        b = self.seg_buttons.get(name)
+        if b is not None and not b.isChecked():
+            b.setChecked(True)
 
     def show_provider(self, name):
         if not name or not self.isVisible():
