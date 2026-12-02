@@ -1,0 +1,172 @@
+"""Dialog pengaturan. Semua juga bisa diubah langsung di ~/.config/fusi/settings.json
+(perubahan pada file langsung diterapkan tanpa restart)."""
+import copy
+
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+
+from .config import CONFIG_DIR, SETTINGS_FILE
+
+
+def _kv_text(d):
+    return "\n".join(f"{k} = {v}" for k, v in d.items())
+
+
+def _parse_kv(text):
+    out = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            if k.strip() and v.strip():
+                out[k.strip()] = v.strip()
+    return out
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, browser):
+        super().__init__(browser)
+        self.browser = browser
+        self.cfg = browser.config
+        self.data = copy.deepcopy(self.cfg.data)
+        self.setWindowTitle("Pengaturan Fusi")
+        self.resize(620, 560)
+        lay = QVBoxLayout(self)
+        tabs = QTabWidget()
+        lay.addWidget(tabs)
+        d = self.data
+
+        # --- Umum
+        w = QWidget(); f = QFormLayout(w)
+        self.engine = QComboBox(); self.engine.addItems(d["search_engines"].keys())
+        self.engine.setCurrentText(d["search_engine"])
+        f.addRow("Mesin pencari", self.engine)
+        self.engines = QPlainTextEdit(_kv_text(d["search_engines"]))
+        self.engines.setToolTip("Format: Nama = URL dengan {} sebagai kata kunci")
+        f.addRow("Daftar mesin pencari\n(Nama = URL{})", self.engines)
+        self.homepage = QLineEdit(d["homepage"])
+        self.homepage.setPlaceholderText("newtab atau https://…")
+        f.addRow("Halaman awal", self.homepage)
+        self.restore = QCheckBox("Pulihkan tab dari sesi sebelumnya")
+        self.restore.setChecked(d["tabs"]["restore_session"])
+        f.addRow("", self.restore)
+        tabs.addTab(w, "Umum")
+
+        # --- Tampilan
+        w = QWidget(); f = QFormLayout(w)
+        self.mode = QComboBox(); self.mode.addItems(["dark", "light"])
+        self.mode.setCurrentText(d["theme"]["mode"])
+        f.addRow("Mode", self.mode)
+        self.accent = d["theme"]["accent"]
+        self.accent_btn = QPushButton(self.accent)
+        self.accent_btn.clicked.connect(self._pick_accent)
+        self._paint_accent()
+        f.addRow("Warna aksen", self.accent_btn)
+        self.vertical = QCheckBox("Tab vertikal (sidebar)"); self.vertical.setChecked(d["tabs"]["vertical"])
+        f.addRow("", self.vertical)
+        self.force_dark = QCheckBox("Paksa mode gelap di semua situs")
+        self.force_dark.setChecked(d["theme"]["force_dark_web"])
+        f.addRow("", self.force_dark)
+        tabs.addTab(w, "Tampilan")
+
+        # --- Performa
+        w = QWidget(); f = QFormLayout(w)
+        self.freeze = QSpinBox(); self.freeze.setRange(0, 600); self.freeze.setSuffix(" menit")
+        self.freeze.setValue(d["tabs"]["freeze_after_minutes"])
+        f.addRow("Bekukan tab latar setelah", self.freeze)
+        self.sleep = QSpinBox(); self.sleep.setRange(0, 1440); self.sleep.setSuffix(" menit")
+        self.sleep.setValue(d["tabs"]["sleep_after_minutes"])
+        f.addRow("Tidurkan tab (lepas RAM) setelah", self.sleep)
+        f.addRow(QLabel("0 = nonaktif. Tab yang memutar audio tidak dibekukan."))
+        self.flags = QLineEdit(d["performance"]["chromium_flags"])
+        f.addRow("Flag Chromium*", self.flags)
+        f.addRow(QLabel("* berlaku setelah browser dibuka ulang"))
+        tabs.addTab(w, "Performa")
+
+        # --- Privasi
+        w = QWidget(); f = QFormLayout(w)
+        self.adblock = QCheckBox("Blokir iklan & pelacak"); self.adblock.setChecked(d["adblock"]["enabled"])
+        f.addRow("", self.adblock)
+        self.cookies = QCheckBox("Blokir cookie pihak ketiga")
+        self.cookies.setChecked(d["privacy"]["block_third_party_cookies"])
+        f.addRow("", self.cookies)
+        self.dnt = QCheckBox("Kirim Do-Not-Track & Global Privacy Control")
+        self.dnt.setChecked(d["privacy"]["do_not_track"])
+        f.addRow("", self.dnt)
+        self.strip = QCheckBox("Hapus parameter pelacak dari URL (utm_, fbclid, gclid…)")
+        self.strip.setChecked(d["privacy"]["strip_tracking_params"])
+        f.addRow("", self.strip)
+        self.lists = QPlainTextEdit("\n".join(d["adblock"]["lists"]))
+        f.addRow("Daftar blokir (URL)", self.lists)
+        self.allow = QPlainTextEdit("\n".join(d["adblock"]["allowlist"]))
+        f.addRow("Situs dikecualikan", self.allow)
+        upd = QPushButton("Perbarui daftar blokir sekarang")
+        upd.clicked.connect(lambda: browser.adblocker.maybe_update(force=True))
+        f.addRow("", upd)
+        tabs.addTab(w, "Privasi")
+
+        # --- Container & AI
+        w = QWidget(); f = QFormLayout(w)
+        self.containers = QPlainTextEdit(_kv_text(d["containers"]))
+        f.addRow("Container\n(Nama = #warna)", self.containers)
+        self.providers = QPlainTextEdit(_kv_text(d["ai"]["providers"]))
+        f.addRow("Penyedia AI\n(Nama = URL)", self.providers)
+        self.ai_default = QLineEdit(d["ai"]["default"])
+        f.addRow("AI default", self.ai_default)
+        self.template = QPlainTextEdit(d["ai"]["prompt_template"])
+        self.template.setToolTip("Variabel: {title} {url} {content}")
+        f.addRow("Template konteks\n{title} {url} {content}", self.template)
+        tabs.addTab(w, "Container & AI")
+
+        row = QHBoxLayout()
+        b1 = QPushButton("Buka settings.json")
+        b1.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(SETTINGS_FILE))))
+        b2 = QPushButton("Folder userscript/userstyle")
+        b2.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG_DIR))))
+        row.addWidget(b1); row.addWidget(b2); row.addStretch()
+        lay.addLayout(row)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+                              | QDialogButtonBox.StandardButton.Apply)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        bb.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.apply)
+        lay.addWidget(bb)
+
+    def _paint_accent(self):
+        self.accent_btn.setText(self.accent)
+        self.accent_btn.setStyleSheet(f"background:{self.accent};color:white;")
+
+    def _pick_accent(self):
+        c = QColorDialog.getColor(QColor(self.accent), self, "Warna aksen")
+        if c.isValid():
+            self.accent = c.name()
+            self._paint_accent()
+
+    def apply(self):
+        d = self.data
+        engines = _parse_kv(self.engines.toPlainText()) or d["search_engines"]
+        d["search_engines"] = engines
+        d["search_engine"] = self.engine.currentText() if self.engine.currentText() in engines \
+            else next(iter(engines))
+        d["homepage"] = self.homepage.text().strip() or "newtab"
+        d["tabs"].update(restore_session=self.restore.isChecked(), vertical=self.vertical.isChecked(),
+                         freeze_after_minutes=self.freeze.value(), sleep_after_minutes=self.sleep.value())
+        d["theme"].update(mode=self.mode.currentText(), accent=self.accent,
+                          force_dark_web=self.force_dark.isChecked())
+        d["performance"]["chromium_flags"] = self.flags.text().strip()
+        d["adblock"].update(enabled=self.adblock.isChecked(),
+                            lists=[x.strip() for x in self.lists.toPlainText().splitlines() if x.strip()],
+                            allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])
+        d["privacy"].update(block_third_party_cookies=self.cookies.isChecked(),
+                            do_not_track=self.dnt.isChecked(), strip_tracking_params=self.strip.isChecked())
+        d["containers"] = _parse_kv(self.containers.toPlainText())
+        d["ai"]["providers"] = _parse_kv(self.providers.toPlainText()) or d["ai"]["providers"]
+        d["ai"]["default"] = self.ai_default.text().strip() or next(iter(d["ai"]["providers"]))
+        d["ai"]["prompt_template"] = self.template.toPlainText()
+        self.cfg.replace(d)
+
+    def accept(self):
+        self.apply()
+        super().accept()

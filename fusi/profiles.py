@@ -1,0 +1,140 @@
+"""Container tabs: setiap container = profil Chromium terpisah (cookie, login, cache).
+
+Mirip Firefox Multi-Account Containers. Ada juga container khusus:
+  - "Default" : profil utama
+  - "Privat"  : off-the-record, tidak menyimpan apa pun ke disk
+  - "__ai__"  : profil panel AI (login Claude/ChatGPT/Gemini tersimpan)
+"""
+import json
+import re
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineScript, QWebEngineSettings
+
+from .config import DATA_DIR, USERSCRIPTS_DIR, USERSTYLES_DIR
+
+DEFAULT = "Default"
+PRIVATE = "Privat"
+AI = "__ai__"
+
+
+def _slug(name):
+    return re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_").lower() or "x"
+
+
+def clean_user_agent(ua):
+    # Beberapa situs (mis. login Google) menolak "QtWebEngine" di User-Agent.
+    return re.sub(r"\s*QtWebEngine/\S+", "", ua)
+
+
+class ProfileManager(QObject):
+    profile_created = Signal(object)
+
+    def __init__(self, config, adblocker, parent=None):
+        super().__init__(parent)
+        self.config = config
+        self.adblocker = adblocker
+        self._profiles = {}
+        config.changed.connect(self.apply_settings)
+        config.userscripts_changed.connect(self.reload_userscripts)
+
+    def color(self, name):
+        if name == PRIVATE:
+            return "#9c27b0"
+        return self.config["containers"].get(name)
+
+    def names(self):
+        return [DEFAULT, *self.config["containers"].keys(), PRIVATE]
+
+    def get(self, name=None):
+        name = name or DEFAULT
+        if name in self._profiles:
+            return self._profiles[name]
+        if name == PRIVATE:
+            p = QWebEngineProfile(self)  # off-the-record
+        else:
+            storage = "default" if name == DEFAULT else ("ai" if name == AI else "c_" + _slug(name))
+            p = QWebEngineProfile(storage, self)
+            base = DATA_DIR / "profiles" / storage
+            p.setPersistentStoragePath(str(base / "storage"))
+            p.setCachePath(str(base / "cache"))
+            p.setPersistentCookiesPolicy(
+                QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
+            p.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+            p.setHttpCacheMaximumSize(256 * 1024 * 1024)
+        p.setHttpUserAgent(clean_user_agent(p.httpUserAgent()))
+        p.setHttpAcceptLanguage("id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7")
+        p.setSpellCheckEnabled(False)
+        if name != AI:
+            # Panel AI tidak diberi pemblokir supaya alur login tidak rusak.
+            p.setUrlRequestInterceptor(self.adblocker)
+        s = p.settings()
+        A = QWebEngineSettings.WebAttribute
+        for attr, val in [
+            (A.FullScreenSupportEnabled, True),
+            (A.ScrollAnimatorEnabled, True),
+            (A.PluginsEnabled, True),          # penampil PDF bawaan
+            (A.PdfViewerEnabled, True),
+            (A.DnsPrefetchEnabled, True),
+            (A.LocalStorageEnabled, True),
+            (A.ScreenCaptureEnabled, True),
+            (A.PlaybackRequiresUserGesture, True),  # cegah video autoplay bersuara
+            (A.FocusOnNavigationEnabled, True),
+        ]:
+            s.setAttribute(attr, val)
+        self._profiles[name] = p
+        self._apply_one(name, p)
+        self._install_userscripts(p)
+        self.profile_created.emit(p)
+        return p
+
+    def all(self):
+        return dict(self._profiles)
+
+    # ---------- pengaturan dinamis ----------
+    def apply_settings(self):
+        for name, p in self._profiles.items():
+            self._apply_one(name, p)
+
+    def _apply_one(self, name, p):
+        dark = bool(self.config.get("theme.force_dark_web", False))
+        p.settings().setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, dark)
+        block3p = self.config.get("privacy.block_third_party_cookies", True) and name != AI
+        store = p.cookieStore()
+        if block3p:
+            store.setCookieFilter(lambda req: not req.thirdParty)
+        else:
+            store.setCookieFilter(lambda req: True)
+
+    # ---------- userscript & userstyle (gaya Greasemonkey/Stylus) ----------
+    def reload_userscripts(self):
+        for p in self._profiles.values():
+            self._install_userscripts(p)
+
+    def _install_userscripts(self, p):
+        scripts = p.scripts()
+        for s in [x for x in scripts.toList() if x.name().startswith("fusi-user")]:
+            scripts.remove(s)
+        items = []
+        for f in sorted(USERSCRIPTS_DIR.glob("*.js")):
+            try:
+                items.append((f.name, f.read_text("utf-8")))
+            except OSError:
+                pass
+        for f in sorted(USERSTYLES_DIR.glob("*.css")):
+            try:
+                css = f.read_text("utf-8")
+            except OSError:
+                continue
+            items.append((f.name, (
+                "(function(){const s=document.createElement('style');s.dataset.fusi=%s;"
+                "s.textContent=%s;(document.head||document.documentElement).appendChild(s);})();"
+            ) % (json.dumps(f.name), json.dumps(css))))
+        for fname, code in items:
+            sc = QWebEngineScript()
+            sc.setName("fusi-user:" + fname)
+            sc.setSourceCode(code)
+            sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+            sc.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+            sc.setRunsOnSubFrames(False)
+            scripts.insert(sc)

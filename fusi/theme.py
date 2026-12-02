@@ -1,0 +1,51 @@
+"""Tema dinamis yang dibuat dari mode (dark/light) + warna aksen di settings.json."""
+
+
+def palette(mode, accent):
+    if mode == "light":
+        return dict(bg="#eceef2", surface="#ffffff", surface2="#f5f6f8", border="#d9dce3",
+                    text="#1f2024", muted="#6b6f7a", hover="#e3e6ec", accent=accent)
+    return dict(bg="#18191d", surface="#222329", surface2="#2a2b33", border="#33343d",
+                text="#e7e7ea", muted="#9a9ba6", hover="#2f3038", accent=accent)
+
+
+def stylesheet(mode, accent):
+    p = palette(mode, accent)
+    return """
+QMainWindow, QWidget#root, QWidget#sidebar, QWidget#toolbar {{ background: {bg}; color: {text}; }}
+QWidget {{ color: {text}; font-size: 13px; }}
+QToolTip {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }}
+QToolButton, QPushButton {{ background: transparent; border: none; border-radius: 8px; padding: 5px 8px; color: {text}; }}
+QToolButton:hover, QPushButton:hover {{ background: {hover}; }}
+QToolButton:pressed, QPushButton:pressed {{ background: {border}; }}
+QToolButton:checked {{ background: {accent}; color: white; }}
+QToolButton:disabled {{ color: {muted}; }}
+QToolButton::menu-indicator {{ image: none; }}
+QPushButton#primary {{ background: {accent}; color: white; padding: 6px 14px; }}
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {{
+    background: {surface2}; border: 1px solid {border}; border-radius: 8px; padding: 5px 8px;
+    selection-background-color: {accent}; }}
+QLineEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {accent}; }}
+QLineEdit#urlbar {{ border-radius: 16px; padding: 6px 14px; font-size: 14px; }}
+QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {border}; selection-background-color: {accent}; }}
+QListWidget#tablist {{ background: transparent; border: none; outline: none; }}
+QMenu {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 4px; }}
+QMenu::item {{ padding: 6px 22px 6px 12px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {accent}; color: white; }}
+QMenu::separator {{ height: 1px; background: {border}; margin: 4px 6px; }}
+QProgressBar#loadbar {{ background: transparent; border: none; max-height: 2px; }}
+QProgressBar#loadbar::chunk {{ background: {accent}; }}
+QStatusBar {{ background: {bg}; color: {muted}; }}
+QStatusBar QLabel {{ color: {muted}; padding: 0 6px; }}
+QDockWidget {{ color: {text}; titlebar-close-icon: none; }}
+QDockWidget::title {{ background: {bg}; padding: 6px; }}
+QSplitter::handle {{ background: {bg}; }}
+QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; }}
+QTabBar::tab {{ background: transparent; padding: 6px 14px; border-radius: 6px; }}
+QTabBar::tab:selected {{ background: {accent}; color: white; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; }}
+QScrollBar::handle:vertical {{ background: {border}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QWidget#findbar, QWidget#aibar {{ background: {surface}; border-top: 1px solid {border}; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; }}
+""".format(**p)

@@ -1,0 +1,191 @@
+"""Konfigurasi dinamis: settings.json dipantau dan perubahan diterapkan langsung."""
+import copy
+import json
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QFileSystemWatcher, Signal
+
+APP_NAME = "Fusi"
+CONFIG_DIR = Path.home() / ".config" / "fusi"
+DATA_DIR = Path.home() / ".local" / "share" / "fusi"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
+USERSCRIPTS_DIR = CONFIG_DIR / "userscripts"
+USERSTYLES_DIR = CONFIG_DIR / "userstyles"
+
+DEFAULTS = {
+    "homepage": "newtab",
+    "search_engine": "DuckDuckGo",
+    "search_engines": {
+        "DuckDuckGo": "https://duckduckgo.com/?q={}",
+        "Google": "https://www.google.com/search?q={}",
+        "Brave": "https://search.brave.com/search?q={}",
+        "Bing": "https://www.bing.com/search?q={}",
+        "Startpage": "https://www.startpage.com/do/search?q={}",
+    },
+    "theme": {"mode": "dark", "accent": "#7c5cff", "force_dark_web": False},
+    "tabs": {
+        "vertical": True,
+        "sidebar_width": 230,
+        "freeze_after_minutes": 3,
+        "sleep_after_minutes": 15,
+        "restore_session": True,
+    },
+    "adblock": {
+        "enabled": True,
+        "lists": [
+            "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+            "https://easylist.to/easylist/easyprivacy.txt",
+        ],
+        "update_days": 7,
+        "allowlist": [],
+    },
+    "privacy": {
+        "block_third_party_cookies": True,
+        "do_not_track": True,
+        "strip_tracking_params": True,
+    },
+    "containers": {
+        "Pribadi": "#4caf50",
+        "Kerja": "#2196f3",
+        "Belanja": "#ff9800",
+        "Bank": "#f44336",
+    },
+    "ai": {
+        "default": "Claude",
+        "panel_width": 440,
+        "providers": {
+            "Claude": "https://claude.ai/new",
+            "ChatGPT": "https://chatgpt.com/",
+            "Gemini": "https://gemini.google.com/app",
+        },
+        "max_context_chars": 15000,
+        "prompt_template": "Berikut konteks dari halaman yang sedang saya buka.\n"
+        "Judul: {title}\nURL: {url}\n\n\"\"\"\n{content}\n\"\"\"\n\n",
+    },
+    "performance": {
+        # Diterapkan saat start-up. --process-per-site menghemat RAM untuk
+        # banyak tab dari situs yang sama.
+        "chromium_flags": "--process-per-site --enable-gpu-rasterization",
+    },
+    "shortcuts": {
+        "new_tab": "Ctrl+T",
+        "new_private_tab": "Ctrl+Shift+N",
+        "close_tab": "Ctrl+W",
+        "reopen_tab": "Ctrl+Shift+T",
+        "next_tab": "Ctrl+Tab",
+        "prev_tab": "Ctrl+Shift+Tab",
+        "focus_url": "Ctrl+L",
+        "reload": "Ctrl+R",
+        "back": "Alt+Left",
+        "forward": "Alt+Right",
+        "find": "Ctrl+F",
+        "zoom_in": "Ctrl+=",
+        "zoom_out": "Ctrl+-",
+        "zoom_reset": "Ctrl+0",
+        "devtools": "F12",
+        "reader": "Ctrl+Alt+R",
+        "ai_panel": "Ctrl+Shift+A",
+        "ai_send_page": "Ctrl+Shift+S",
+        "fullscreen": "F11",
+        "settings": "Ctrl+,",
+        "toggle_sidebar": "Ctrl+B",
+    },
+}
+
+
+def _merge(base, override):
+    out = copy.deepcopy(base)
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in (
+            "search_engines", "containers", "providers", "shortcuts_custom"
+        ):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def load_raw():
+    """Baca konfigurasi tanpa Qt (dipakai sebelum QApplication dibuat)."""
+    try:
+        return _merge(DEFAULTS, json.loads(SETTINGS_FILE.read_text("utf-8")))
+    except (OSError, ValueError):
+        return copy.deepcopy(DEFAULTS)
+
+
+class Config(QObject):
+    changed = Signal()
+    userscripts_changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        for d in (CONFIG_DIR, DATA_DIR, USERSCRIPTS_DIR, USERSTYLES_DIR):
+            d.mkdir(parents=True, exist_ok=True)
+        if not SETTINGS_FILE.exists():
+            self.data = copy.deepcopy(DEFAULTS)
+            self.save()
+        else:
+            self.data = load_raw()
+        self._watcher = QFileSystemWatcher(self)
+        self._watcher.addPath(str(SETTINGS_FILE))
+        self._watcher.addPaths([str(USERSCRIPTS_DIR), str(USERSTYLES_DIR)])
+        self._watcher.fileChanged.connect(self._on_file_changed)
+        self._watcher.directoryChanged.connect(lambda _: self.userscripts_changed.emit())
+        self._last_written = None
+
+    # akses ringkas: cfg["tabs"]["vertical"] atau cfg.get("tabs.vertical")
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def get(self, dotted, default=None):
+        cur = self.data
+        for part in dotted.split("."):
+            if not isinstance(cur, dict) or part not in cur:
+                return default
+            cur = cur[part]
+        return cur
+
+    def set(self, dotted, value, save=True):
+        parts = dotted.split(".")
+        cur = self.data
+        for part in parts[:-1]:
+            cur = cur.setdefault(part, {})
+        cur[parts[-1]] = value
+        if save:
+            self.save()
+            self.changed.emit()
+
+    def replace(self, data):
+        self.data = _merge(DEFAULTS, data)
+        self.save()
+        self.changed.emit()
+
+    def save(self):
+        text = json.dumps(self.data, indent=2, ensure_ascii=False)
+        self._last_written = text
+        tmp = SETTINGS_FILE.with_suffix(".tmp")
+        tmp.write_text(text, "utf-8")
+        tmp.replace(SETTINGS_FILE)
+
+    def search_url(self, query):
+        from urllib.parse import quote_plus
+        engines = self.data["search_engines"]
+        tpl = engines.get(self.data["search_engine"]) or next(iter(engines.values()))
+        return tpl.replace("{}", quote_plus(query))
+
+    def _on_file_changed(self, path):
+        # penyimpanan atomik menghapus watch; pasang lagi
+        if str(SETTINGS_FILE) not in self._watcher.files() and SETTINGS_FILE.exists():
+            self._watcher.addPath(str(SETTINGS_FILE))
+        try:
+            text = SETTINGS_FILE.read_text("utf-8")
+        except OSError:
+            return
+        if text == self._last_written:
+            return
+        try:
+            self.data = _merge(DEFAULTS, json.loads(text))
+        except ValueError:
+            return  # file sedang diedit / JSON belum valid
+        self._last_written = text
+        self.changed.emit()
