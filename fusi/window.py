@@ -3,20 +3,23 @@ import json
 import os
 import re
 import time
-from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths, QStringListModel, Qt, QTimer, QUrl
+from PySide6.QtCore import QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWebChannel import QWebChannel
 
 from . import icons, js
 from .icons import ICON_SIZE
 from . import profiles as P
 from .ai_panel import AIPanel
+from .bookmarks import BookmarkBar, BookmarkDialog, BookmarkManager, Bookmarks
+from .downloads import DownloadManager, DownloadsDialog
+from .passwords import WORLD, FormBridge, PasswordManager, PasswordStore, fill_js
 from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
 from .tabs import LS, Tab, TabList
@@ -84,6 +87,10 @@ class MainWindow(QMainWindow):
         self._inspecting = False
         self.palette_colors = palette(config.get("theme.mode"), config.get("theme.accent"))
         self.history = self._load_history()
+        self.bookmarks = Bookmarks()
+        self.downloads = DownloadManager(config)
+        self.passwords = PasswordStore()
+        self._pending_pw = None
 
         self.setWindowTitle(APP_NAME)
         self.resize(1360, 860)
@@ -95,6 +102,10 @@ class MainWindow(QMainWindow):
         for p in profiles.all().values():
             self._hook_profile(p)
         config.changed.connect(self.apply_config)
+        self.bookmarks.changed.connect(lambda: (self.update_urlbar(), self._refresh_completer()))
+        self.downloads.changed.connect(self._update_dl_button)
+        self._refresh_completer()
+        self._update_dl_button()
         adblocker.notifier.updated.connect(
             lambda n, ok: self.flash(f"🛡 Daftar blokir diperbarui: {n:,} domain ({ok} daftar)"))
 
@@ -153,7 +164,12 @@ class MainWindow(QMainWindow):
         t.addWidget(self.urlbar, 1)
         t.addSpacing(6)
 
+        self.btn_key = tb("key", "Isi password tersimpan (Ctrl+Shift+L)", lambda: self.autofill(menu=True))
+        self.btn_key.hide()
+        self.btn_star = tb("star", "Bookmark halaman ini (Ctrl+D)", self.bookmark_page)
         self.btn_shield = tb("shield", "Pemblokir iklan & pelacak", self.shield_menu, text="0")
+        self.btn_dl = tb("download", "Unduhan (Ctrl+J)", self.open_downloads, text="")
+        self.btn_dl.hide()
         self.btn_reader = tb("book", "Reader mode", lambda: self.open_reader())
         self.btn_ai = tb("sparkles", "Panel AI (Claude / ChatGPT / Gemini)", lambda: self.toggle_ai(), True, text="AI")
         self.btn_menu = QToolButton(toolTip="Menu")
@@ -163,6 +179,24 @@ class MainWindow(QMainWindow):
         self.btn_menu.setMenu(self._build_menu())
         t.addWidget(self.btn_menu)
         v.addWidget(self.toolbar)
+
+        self.bookmark_bar = BookmarkBar(self)
+        v.addWidget(self.bookmark_bar)
+
+        # bilah tawaran simpan password
+        self.promptbar = QWidget(objectName="findbar")
+        pb = QHBoxLayout(self.promptbar)
+        pb.setContentsMargins(12, 6, 12, 6)
+        self.prompt_lbl = QLabel()
+        pb.addWidget(self.prompt_lbl, 1)
+        for text, slot in (("Simpan", lambda: self._answer_pw("save")),
+                           ("Tidak sekarang", lambda: self._answer_pw("no")),
+                           ("Jangan untuk situs ini", lambda: self._answer_pw("never"))):
+            b = QToolButton(text=text)
+            b.clicked.connect(slot)
+            pb.addWidget(b)
+        self.promptbar.hide()
+        v.addWidget(self.promptbar)
 
         self.loadbar = QProgressBar(objectName="loadbar", textVisible=False, maximumHeight=2)
         self.loadbar.setRange(0, 100)
@@ -254,6 +288,16 @@ class MainWindow(QMainWindow):
         m.addAction("Perbarui daftar blokir", lambda: (self.adblocker.maybe_update(force=True),
                                                        self.flash("Mengunduh daftar blokir…")))
         m.addAction("Folder userscript", lambda: self.new_tab(QUrl.fromLocalFile(str(USERSCRIPTS_DIR.parent))))
+        m.addSeparator()
+        add("command_palette", "Command palette", self.open_palette)
+        bm = m.addMenu("Bookmark")
+        self._menu_actions["bookmark_page"] = bm.addAction("Bookmark halaman ini", self.bookmark_page)
+        self._menu_actions["bookmarks"] = bm.addAction("Pengelola bookmark", self.open_bookmarks)
+        self._menu_actions["bookmarks_bar"] = bm.addAction("Tampilkan/sembunyikan bilah bookmark",
+                                                           self.toggle_bookmarks_bar)
+        add("downloads", "Unduhan", self.open_downloads)
+        add("passwords", "Password", self.open_passwords)
+        add("import", "Impor dari Chrome/Firefox…", self.open_import)
         add("settings", "⚙ Pengaturan", self.open_settings)
         m.addSeparator()
         m.addAction("Keluar", self.close)
@@ -315,6 +359,8 @@ class MainWindow(QMainWindow):
                 a.setIconVisibleInMenu(False)
 
         self.ai_panel.refresh_providers()
+        self.bookmark_bar.setVisible(bool(cfg.get("bookmarks.show_bar", True)))
+        self.bookmark_bar.rebuild()
         self.ai_dock.setMinimumWidth(320)
         self._install_shortcuts()
         self.tablist.viewport().update()
@@ -336,7 +382,42 @@ class MainWindow(QMainWindow):
             s.setEnabled(False)
             s.deleteLater()
         self._shortcuts = []
-        actions = {
+        actions = {k: fn for k, (_label, fn, _seq) in self.commands().items()}
+        for key, seq in self.config.get("shortcuts", {}).items():
+            if key in actions and seq:
+                sc = QShortcut(QKeySequence(seq), self, actions[key])
+                sc.setContext(Qt.ShortcutContext.WindowShortcut)
+                self._shortcuts.append(sc)
+                if key in self._menu_actions:
+                    self._menu_actions[key].setShortcut(QKeySequence(seq))
+                    self._menu_actions[key].setShortcutVisibleInContextMenu(True)
+        for i in range(1, 10):
+            sc = QShortcut(QKeySequence(f"Alt+{i}"), self, lambda i=i: self.select_index(i - 1))
+            self._shortcuts.append(sc)
+        esc = QShortcut(QKeySequence("Escape"), self, self._escape)
+        self._shortcuts.append(esc)
+        # cadangan F5
+        self._shortcuts.append(QShortcut(QKeySequence("F5"), self, self.reload_or_stop))
+
+    COMMAND_LABELS = {
+        "new_tab": "Tab baru", "new_private_tab": "Tab privat baru", "close_tab": "Tutup tab",
+        "reopen_tab": "Buka lagi tab yang ditutup", "next_tab": "Tab berikutnya", "prev_tab": "Tab sebelumnya",
+        "focus_url": "Fokus ke bilah alamat", "reload": "Muat ulang halaman", "back": "Kembali",
+        "forward": "Maju", "find": "Cari di halaman", "zoom_in": "Perbesar", "zoom_out": "Perkecil",
+        "zoom_reset": "Reset zoom", "devtools": "DevTools", "reader": "Reader mode",
+        "ai_panel": "Panel AI", "ai_send_page": "Kirim halaman ke AI", "fullscreen": "Layar penuh",
+        "settings": "Pengaturan", "toggle_sidebar": "Sembunyikan/tampilkan sidebar tab",
+        "command_palette": "Command palette", "bookmark_page": "Bookmark halaman ini",
+        "bookmarks_bar": "Tampilkan/sembunyikan bilah bookmark", "bookmarks": "Pengelola bookmark",
+        "downloads": "Unduhan", "autofill": "Isi password tersimpan", "passwords": "Pengelola password",
+        "import": "Impor dari Chrome/Firefox", "sleep_all": "Tidurkan semua tab latar",
+        "update_adblock": "Perbarui daftar blokir", "toggle_dark_web": "Paksa mode gelap situs (on/off)",
+        "toggle_theme": "Ganti tema terang/gelap", "toggle_tab_layout": "Ganti tab vertikal/horizontal",
+    }
+
+    def commands(self):
+        """Semua perintah: key -> (label, fungsi, shortcut). Dipakai shortcut & command palette."""
+        fns = {
             "new_tab": lambda: self.new_tab(),
             "new_private_tab": lambda: self.new_tab(container=P.PRIVATE),
             "close_tab": lambda: self.close_tab(self.current_tab()),
@@ -358,22 +439,25 @@ class MainWindow(QMainWindow):
             "fullscreen": self.toggle_fullscreen,
             "settings": self.open_settings,
             "toggle_sidebar": self.toggle_sidebar,
+            "command_palette": self.open_palette,
+            "bookmark_page": self.bookmark_page,
+            "bookmarks_bar": self.toggle_bookmarks_bar,
+            "bookmarks": self.open_bookmarks,
+            "downloads": self.open_downloads,
+            "autofill": lambda: self.autofill(menu=True),
+            "passwords": self.open_passwords,
+            "import": self.open_import,
+            "sleep_all": lambda: [self.sleep_tab(t) for t in self.tablist.tabs()],
+            "update_adblock": lambda: (self.adblocker.maybe_update(force=True),
+                                       self.flash("Mengunduh daftar blokir…")),
+            "toggle_dark_web": lambda: self.config.set("theme.force_dark_web",
+                                                       not self.config.get("theme.force_dark_web")),
+            "toggle_theme": lambda: self.config.set("theme.mode", "light" if self.config.get("theme.mode")
+                                                    == "dark" else "dark"),
+            "toggle_tab_layout": lambda: self.config.set("tabs.vertical", not self.config.get("tabs.vertical")),
         }
-        for key, seq in self.config.get("shortcuts", {}).items():
-            if key in actions and seq:
-                sc = QShortcut(QKeySequence(seq), self, actions[key])
-                sc.setContext(Qt.ShortcutContext.WindowShortcut)
-                self._shortcuts.append(sc)
-                if key in self._menu_actions:
-                    self._menu_actions[key].setShortcut(QKeySequence(seq))
-                    self._menu_actions[key].setShortcutVisibleInContextMenu(True)
-        for i in range(1, 10):
-            sc = QShortcut(QKeySequence(f"Alt+{i}"), self, lambda i=i: self.select_index(i - 1))
-            self._shortcuts.append(sc)
-        esc = QShortcut(QKeySequence("Escape"), self, self._escape)
-        self._shortcuts.append(esc)
-        # cadangan F5
-        self._shortcuts.append(QShortcut(QKeySequence("F5"), self, self.reload_or_stop))
+        sc = self.config.get("shortcuts", {})
+        return {k: (self.COMMAND_LABELS.get(k, k), fn, sc.get(k, "")) for k, fn in fns.items()}
 
     def _write_newtab(self):
         try:
@@ -432,6 +516,10 @@ class MainWindow(QMainWindow):
         page.recentlyAudibleChanged.connect(lambda _a, t=tab: t.refresh_item())
         page.lifecycleStateChanged.connect(lambda _s, t=tab: t.refresh_item())
         page.findTextFinished.connect(self._on_find_result)
+        if tab.container != P.AI:
+            channel = QWebChannel(page)
+            channel.registerObject("fusi", FormBridge(tab))
+            page.setWebChannel(channel, WORLD)
 
     def close_tab(self, tab):
         if tab is None or tab.item is None:
@@ -543,6 +631,7 @@ class MainWindow(QMainWindow):
 
     def _on_load_started(self, tab):
         tab.progress = 0
+        tab.has_password_form = False
         self.adblocker.reset_count(tab.current_url().host())
         if tab is self.current_tab():
             self._set_icon(self.btn_reload, "stop")
@@ -576,6 +665,14 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if tab is None:
             return
+        url_s = tab.current_url().toString()
+        marked = bool(url_s) and self.bookmarks.find(url_s) is not None
+        self.btn_star.setIcon(icons.icon("star", self.palette_colors["accent"] if marked
+                                         else self.palette_colors["text"],
+                                         fill=self.palette_colors["accent"] if marked else "none"))
+        self.btn_star.setToolTip("Edit bookmark (Ctrl+D)" if marked else "Bookmark halaman ini (Ctrl+D)")
+        self.btn_key.setVisible(getattr(tab, "has_password_form", False)
+                                and self._safe_has_pw(tab.current_url().host()))
         url = tab.current_url()
         if not self.urlbar.hasFocus() or not self.urlbar.isModified():
             text = "" if url == self.newtab_url() else url.toDisplayString()
@@ -896,19 +993,154 @@ class MainWindow(QMainWindow):
         profile.downloadRequested.connect(self._on_download)
 
     def _on_download(self, req):
-        d = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation) \
-            or str(Path.home() / "Downloads")
-        req.setDownloadDirectory(d)
-        req.accept()
+        self.downloads.handle(req, self)
+        if req.state() == req.DownloadState.DownloadCancelled:
+            return
         name = req.downloadFileName()
-        self.flash(f"⬇ Mengunduh {name}…")
+        self.flash(f"⬇ Mengunduh {name}… (Ctrl+J untuk melihat)")
+        self._update_dl_button()
 
         def done():
             if req.isFinished():
                 ok = req.state() == req.DownloadState.DownloadCompleted
-                self.flash(f"✔ {name} tersimpan di {d}" if ok else f"✘ Unduhan {name} gagal")
+                self.flash(f"✔ {name} tersimpan di {req.downloadDirectory()}" if ok
+                           else f"✘ Unduhan {name} gagal")
+                self._update_dl_button()
 
         req.isFinishedChanged.connect(done)
+
+    def _update_dl_button(self):
+        n = len(self.downloads.running())
+        self.btn_dl.setVisible(bool(n or self.downloads.history))
+        self.btn_dl.setText(str(n) if n else "")
+        self.btn_dl.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if n
+                                       else Qt.ToolButtonStyle.ToolButtonIconOnly)
+
+    def open_downloads(self):
+        if getattr(self, "_dl_dialog", None) is None:
+            self._dl_dialog = DownloadsDialog(self)
+        self._dl_dialog.show()
+        self._dl_dialog.raise_()
+
+    # =========================================================== bookmark
+    def bookmark_page(self):
+        tab = self.current_tab()
+        if tab is None:
+            return
+        url = tab.current_url()
+        if url.isEmpty() or url == self.newtab_url() or tab.html is not None:
+            self.flash("Halaman ini tidak bisa di-bookmark")
+            return
+        b = self.bookmarks.find(url.toString())
+        if b is None:
+            b = self.bookmarks.add(url.toString(), tab.title)
+            self.flash("★ Disimpan ke Bilah bookmark")
+        dlg = BookmarkDialog(self, b)
+        dlg.adjustSize()
+        anchor = self.btn_star.mapToGlobal(self.btn_star.rect().bottomRight())
+        dlg.move(anchor.x() - dlg.width(), anchor.y() + 4)
+        dlg.exec()
+        self.update_urlbar()
+
+    def toggle_bookmarks_bar(self):
+        self.config.set("bookmarks.show_bar", not self.config.get("bookmarks.show_bar", True))
+
+    def open_bookmarks(self):
+        BookmarkManager(self).exec()
+        self.update_urlbar()
+
+    # =========================================================== password
+    def _safe_has_pw(self, host):
+        try:
+            return self.passwords.has_any(host)
+        except Exception:
+            return False
+
+    def on_password_field(self, tab):
+        tab.has_password_form = True
+        host = tab.current_url().host()
+        if tab is self.current_tab():
+            self.update_urlbar()
+        if not self.config.get("passwords.enabled", True) or not self._safe_has_pw(host):
+            return
+        creds = self.passwords.for_host(host)
+        secure = tab.current_url().scheme() == "https" or host in ("localhost", "127.0.0.1")
+        if self.config.get("passwords.autofill", True) and len(creds) == 1 and secure:
+            self._fill(tab, creds[0])
+
+    def _fill(self, tab, cred):
+        if tab.view is not None:
+            tab.view.page().runJavaScript(fill_js(cred["username"], cred["password"]), WORLD)
+
+    def autofill(self, menu=False):
+        tab = self.current_tab()
+        if tab is None or tab.view is None:
+            return
+        host = tab.current_url().host()
+        try:
+            creds = self.passwords.for_host(host)
+        except Exception as e:
+            self.flash(f"Password tidak bisa dibuka: {e}")
+            return
+        if not creds:
+            self.flash(f"Tidak ada password tersimpan untuk {host}")
+            return
+        if len(creds) == 1 or not menu:
+            self._fill(tab, creds[0])
+            return
+        m = QMenu(self)
+        for c in creds:
+            m.addAction(c["username"] or "(tanpa username)", lambda c=c: self._fill(tab, c))
+        m.exec(self.btn_key.mapToGlobal(self.btn_key.rect().bottomLeft()))
+
+    def offer_save_password(self, tab, username, password):
+        if tab.private or not password or not self.config.get("passwords.enabled", True):
+            return
+        host = tab.current_url().host()
+        if not host or host in self.config.get("passwords.never", []):
+            return
+        try:
+            existing = self.passwords.find(host, username)
+        except Exception:
+            return
+        if existing and existing["password"] == password:
+            return
+        self._pending_pw = (host, username, password)
+        verb = "Perbarui" if existing else "Simpan"
+        self.prompt_lbl.setText(f"🔑 {verb} password untuk <b>{username or '(tanpa username)'}</b> di {host}?")
+        self.promptbar.show()
+
+    def _answer_pw(self, answer):
+        self.promptbar.hide()
+        pending, self._pending_pw = self._pending_pw, None
+        if not pending:
+            return
+        host, user, pw = pending
+        if answer == "save":
+            try:
+                self.passwords.put(host, user, pw)
+                self.flash(f"🔑 Password disimpan untuk {host}")
+            except Exception as e:
+                self.flash(f"Gagal menyimpan password: {e}")
+        elif answer == "never":
+            self.config.set("passwords.never", list(self.config.get("passwords.never", [])) + [host])
+
+    def open_passwords(self):
+        try:
+            PasswordManager(self).exec()
+        except Exception as e:
+            QMessageBox.warning(self, "Password", str(e))
+
+    def open_import(self):
+        from .importer import ImportDialog
+        ImportDialog(self).exec()
+        self.update_urlbar()
+
+    def open_palette(self):
+        from .palette import CommandPalette
+        p = CommandPalette(self)
+        p.show()
+        p.edit.setFocus()
 
     # =========================================================== status
     def flash(self, msg, ms=5000):
@@ -925,13 +1157,26 @@ class MainWindow(QMainWindow):
     # =========================================================== riwayat & sesi
     def _load_history(self):
         try:
-            return [tuple(x) for x in json.loads(HISTORY_FILE.read_text("utf-8"))][:3000]
+            return [tuple(x) for x in json.loads(HISTORY_FILE.read_text("utf-8"))][:5000]
         except (OSError, ValueError, TypeError):
             return []
 
     def _add_history(self, url, title):
-        self.history = [(url, title)] + [h for h in self.history if h[0] != url][:2999]
-        self._hist_model.setStringList([u for u, _ in self.history])
+        self.history = [(url, title)] + [h for h in self.history if h[0] != url][:4999]
+        self._refresh_completer()
+
+    def _refresh_completer(self):
+        urls = [b["url"] for b in self.bookmarks.items]
+        seen = set(urls)
+        urls += [u for u, _ in self.history if u not in seen]
+        self._hist_model.setStringList(urls)
+
+    def import_history(self, entries):
+        known = {u for u, _ in self.history}
+        new = [(u, t) for u, t in entries if u not in known]
+        self.history = (self.history + new)[:5000]
+        self._refresh_completer()
+        return len(new)
 
     def save_session(self):
         tabs = []

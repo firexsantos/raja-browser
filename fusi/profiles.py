@@ -85,6 +85,9 @@ class ProfileManager(QObject):
         self._profiles[name] = p
         self._apply_one(name, p)
         self._install_userscripts(p)
+        if name != AI:
+            from .passwords import form_script
+            p.scripts().insert(form_script())
         self.profile_created.emit(p)
         return p
 

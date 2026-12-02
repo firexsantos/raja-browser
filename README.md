@@ -25,6 +25,11 @@ dengan **fitur privasi & kustomisasi ala Firefox**, plus **panel AI** (Claude / 
 | Sesi lazy | — | Tab dari sesi sebelumnya baru dimuat saat dibuka |
 | Reader mode + baca suara | Firefox | `Ctrl+Alt+R`, ukuran huruf & lebar bisa diatur |
 | Panel AI | — | `Ctrl+Shift+A`. `Ctrl+Shift+S` mengirim isi halaman ke AI sebagai konteks; klik kanan teks lalu pilih "Tanya AI" |
+| Bookmark + bilah bookmark | Keduanya | `Ctrl+D` simpan/edit, `Ctrl+Shift+B` bilah, `Ctrl+Shift+O` pengelola (cari, edit, pindah folder) |
+| Pengelola unduhan | Keduanya | `Ctrl+J`: progres, kecepatan, sisa waktu, jeda/lanjut/batal, buka file/folder, riwayat |
+| Pengelola password | Keduanya | Tawaran simpan setelah login, isi otomatis (HTTPS), `Ctrl+Shift+L` pilih akun. Terenkripsi AES, kuncinya di keyring sistem |
+| Impor dari Chrome/Firefox | — | Bookmark, riwayat, password dari Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Firefox (termasuk snap/flatpak), pilih profil |
+| Command palette | VS Code / Arc | `Ctrl+K`: cari tab, bookmark, riwayat, dan semua perintah. Awalan `>` perintah, `@` tab, `*` bookmark, `#` riwayat |
 | Userscript & userstyle | Greasemonkey / Stylus | Taruh `.js` / `.css` di `~/.config/fusi/userscripts` atau `userstyles` (lihat `examples/`) |
 | Pemantau RAM | — | Status bar menampilkan RAM sebenarnya (PSS) & jumlah tab yang tidur |
 
@@ -42,7 +47,8 @@ Menambah penyedia AI lain cukup dengan satu baris di `ai.providers`, misalnya
 
 `Ctrl+T` tab baru · `Ctrl+W` tutup · `Ctrl+Shift+T` buka lagi tab yang ditutup · `Ctrl+L` bilah alamat ·
 `Ctrl+Tab` tab berikutnya · `Alt+1..9` pilih tab · `Ctrl+F` cari · `Ctrl+B` sembunyikan sidebar ·
-`F11` layar penuh · `Ctrl+,` pengaturan
+`F11` layar penuh · `Ctrl+,` pengaturan · `Ctrl+K` command palette · `Ctrl+D` bookmark ·
+`Ctrl+J` unduhan · `Ctrl+Shift+L` isi password
 
 ## Struktur kode
 
@@ -55,12 +61,27 @@ fusi/profiles.py     container = profil Chromium terpisah, userscript
 fusi/adblock.py      interceptor permintaan jaringan
 fusi/ai_panel.py     panel AI samping + penyuntikan konteks
 fusi/js.py           JavaScript: ekstraksi artikel, reader, halaman tab baru
+fusi/bookmarks.py    bookmark, bilah bookmark, pengelola
+fusi/downloads.py    pengelola unduhan
+fusi/passwords.py    penyimpanan password terenkripsi + jembatan isi otomatis (QWebChannel)
+fusi/importer.py     impor dari Chrome-family & Firefox
+fusi/ff_decrypt.py   dekripsi password Firefox via libnss3 (proses terpisah)
+fusi/palette.py      command palette
 fusi/theme.py        stylesheet dari mode + aksen
 fusi/icons.py        ikon SVG yang mengikuti warna tema
+```
+
+## Pengujian
+
+```bash
+.venv/bin/python tests/test_importer.py
 ```
 
 ## Catatan
 
 - Login Google di dalam panel AI kadang diblokir Google untuk browser tertanam. Kalau itu terjadi,
   pakai login email atau Apple.
+- Password Firefox yang dilindungi *Primary Password* tidak bisa diimpor. Nonaktifkan Primary Password
+  di Firefox dulu.
+- Password disimpan di `passwords.enc`. Kunci enkripsinya ada di keyring sistem dengan nama "Fusi Browser password key".
 - Data disimpan di `~/.local/share/fusi/` (profil, cache, sesi, riwayat, daftar blokir).

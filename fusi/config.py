@@ -62,6 +62,9 @@ DEFAULTS = {
         "prompt_template": "Berikut konteks dari halaman yang sedang saya buka.\n"
         "Judul: {title}\nURL: {url}\n\n\"\"\"\n{content}\n\"\"\"\n\n",
     },
+    "bookmarks": {"show_bar": True},
+    "downloads": {"directory": "", "ask_location": False},
+    "passwords": {"enabled": True, "autofill": True, "never": []},
     "performance": {
         # Diterapkan saat start-up. --process-per-site menghemat RAM untuk
         # banyak tab dari situs yang sama.
@@ -89,6 +92,14 @@ DEFAULTS = {
         "fullscreen": "F11",
         "settings": "Ctrl+,",
         "toggle_sidebar": "Ctrl+B",
+        "command_palette": "Ctrl+K",
+        "bookmark_page": "Ctrl+D",
+        "bookmarks_bar": "Ctrl+Shift+B",
+        "bookmarks": "Ctrl+Shift+O",
+        "downloads": "Ctrl+J",
+        "autofill": "Ctrl+Shift+L",
+        "passwords": "",
+        "import": "",
     },
 }
 

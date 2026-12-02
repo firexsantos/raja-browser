@@ -46,6 +46,9 @@ QTabBar::tab:selected {{ background: {accent}; color: white; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; }}
 QScrollBar::handle:vertical {{ background: {border}; border-radius: 4px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QToolBar#bookmarkbar {{ background: {bg}; border: none; padding: 0 6px 4px; spacing: 2px; }}
+QToolBar#bookmarkbar QToolButton {{ padding: 3px 8px; font-size: 12px; }}
+QToolBar#bookmarkbar::separator {{ background: {border}; width: 1px; margin: 5px 4px; }}
 QWidget#findbar, QWidget#aibar {{ background: {surface}; border-top: 1px solid {border}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
 """.format(**p)

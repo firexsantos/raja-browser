@@ -1,0 +1,332 @@
+"""Pengelola password.
+
+- Disimpan terenkripsi (Fernet/AES) di ~/.local/share/fusi/passwords.enc
+- Kunci enkripsi disimpan di keyring sistem (GNOME Keyring / KWallet lewat Secret Service).
+  Jika keyring tidak tersedia, kunci disimpan di file dengan izin 0600.
+- Isi otomatis & tawaran simpan memakai skrip di "ApplicationWorld" (dunia JavaScript
+  terisolasi), jadi skrip halaman tidak bisa memanggil jembatan ke Python.
+"""
+import json
+import os
+import time
+import uuid
+
+from PySide6.QtCore import QFile, QIODevice, QObject, Qt, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWebEngineCore import QWebEngineScript
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QMessageBox, QPushButton, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout)
+
+from .config import DATA_DIR
+
+FILE = DATA_DIR / "passwords.enc"
+KEY_FILE = DATA_DIR / ".passwords.key"
+WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld
+
+
+def _host_key(host):
+    host = (host or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+class PasswordStore(QObject):
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self._entries = None
+        self._fernet = None
+        self.key_location = None
+
+    # ---------- kunci ----------
+    def _get_fernet(self):
+        if self._fernet:
+            return self._fernet
+        from cryptography.fernet import Fernet
+        key = None
+        try:
+            import secretstorage
+            conn = secretstorage.dbus_init()
+            col = secretstorage.get_default_collection(conn)
+            if col.is_locked():
+                col.unlock()
+            attrs = {"application": "fusi-browser", "purpose": "password-store"}
+            found = list(col.search_items(attrs))
+            if found:
+                key = found[0].get_secret()
+            else:
+                key = Fernet.generate_key()
+                col.create_item("Fusi Browser password key", attrs, key)
+            self.key_location = "keyring sistem"
+        except Exception:
+            key = None
+        if key is None:
+            if KEY_FILE.exists():
+                key = KEY_FILE.read_bytes()
+            else:
+                key = Fernet.generate_key()
+                KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(key)
+            self.key_location = f"file {KEY_FILE} (keyring tidak tersedia)"
+        self._fernet = Fernet(key)
+        return self._fernet
+
+    # ---------- data ----------
+    @property
+    def entries(self):
+        if self._entries is None:
+            self._entries = []
+            if FILE.exists():
+                try:
+                    self._entries = json.loads(self._get_fernet().decrypt(FILE.read_bytes()))
+                except Exception:
+                    # Jangan menimpa file yang tak bisa dibuka (mis. kunci keyring hilang)
+                    raise RuntimeError("File password tidak dapat didekripsi dengan kunci saat ini")
+        return self._entries
+
+    def save(self):
+        data = self._get_fernet().encrypt(json.dumps(self.entries, ensure_ascii=False).encode())
+        FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = FILE.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        tmp.replace(FILE)
+        self.changed.emit()
+
+    def has_any(self, host):
+        return FILE.exists() and bool(self.for_host(host))
+
+    def for_host(self, host):
+        k = _host_key(host)
+        if not k:
+            return []
+        return [e for e in self.entries if e["host"] == k or k.endswith("." + e["host"])]
+
+    def find(self, host, username):
+        k = _host_key(host)
+        return next((e for e in self.entries if e["host"] == k and e["username"] == username), None)
+
+    def put(self, host, username, password, save=True):
+        e = self.find(host, username)
+        if e:
+            if e["password"] == password:
+                return False
+            e["password"] = password
+            e["updated"] = int(time.time())
+        else:
+            self.entries.append({"id": uuid.uuid4().hex[:12], "host": _host_key(host),
+                                 "username": username, "password": password,
+                                 "created": int(time.time()), "updated": int(time.time())})
+        if save:
+            self.save()
+        return True
+
+    def put_many(self, items):
+        n = sum(1 for host, user, pw in items if host and pw and self.put(host, user, pw, save=False))
+        if n:
+            self.save()
+        return n
+
+    def remove(self, eid):
+        self._entries = [e for e in self.entries if e["id"] != eid]
+        self.save()
+
+
+# ---------------------------------------------------------------- jembatan halaman
+def _qwebchannel_js():
+    import PySide6.QtWebChannel  # noqa: F401  (memuat resource qwebchannel.js)
+    f = QFile(":/qtwebchannel/qwebchannel.js")
+    if f.open(QIODevice.OpenModeFlag.ReadOnly):
+        return bytes(f.readAll()).decode()
+    return ""
+
+
+FORM_JS = r"""
+(function(){
+  if (window.__fusiForms) return; window.__fusiForms = true;
+  function visible(e){ return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }
+  function pwFields(){ return [...document.querySelectorAll('input[type=password]')].filter(visible); }
+  function userFieldFor(pw){
+    const scope = pw.form || document;
+    const inputs = [...scope.querySelectorAll('input')].filter(i => visible(i) &&
+      /^(text|email|tel|)$/i.test(i.type) );
+    let best = null;
+    for (const i of inputs){
+      if (i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING) best = i;
+    }
+    return best || inputs[0] || null;
+  }
+  function setVal(el, v){
+    const proto = Object.getPrototypeOf(el);
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, v);
+    el.dispatchEvent(new Event('input', {bubbles:true}));
+    el.dispatchEvent(new Event('change', {bubbles:true}));
+  }
+  new QWebChannel(qt.webChannelTransport, function(ch){
+    const fusi = ch.objects.fusi;
+    window.__fusiFill = function(user, pass){
+      const pws = pwFields(); if (!pws.length) return false;
+      const u = userFieldFor(pws[0]);
+      if (u && user) setVal(u, user);
+      setVal(pws[0], pass);
+      return true;
+    };
+    let lastSent = '';
+    function report(){
+      const pw = pwFields().find(p => p.value);
+      if (!pw) return;
+      const u = userFieldFor(pw);
+      const key = (u ? u.value : '') + '\u0000' + pw.value;
+      if (key === lastSent) return; lastSent = key;
+      fusi.formSubmitted(u ? u.value : '', pw.value);
+    }
+    document.addEventListener('submit', report, true);
+    document.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('button, input[type=submit], [role=button]')) report();
+    }, true);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') report();
+    }, true);
+    let found = false, t = null;
+    function check(){ if (!found && pwFields().length){ found = true; fusi.passwordFieldFound(); } }
+    check();
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(check, 400); })
+      .observe(document.documentElement, {childList:true, subtree:true});
+  });
+})();
+"""
+
+
+def form_script():
+    sc = QWebEngineScript()
+    sc.setName("fusi-forms")
+    sc.setSourceCode(_qwebchannel_js() + "\n" + FORM_JS)
+    sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+    sc.setWorldId(WORLD)
+    sc.setRunsOnSubFrames(False)
+    return sc
+
+
+def fill_js(user, password):
+    return "window.__fusiFill && window.__fusiFill(%s, %s)" % (json.dumps(user), json.dumps(password))
+
+
+class FormBridge(QObject):
+    """Objek yang dipanggil dari skrip formulir (dunia terisolasi) di halaman."""
+
+    def __init__(self, tab):
+        super().__init__(tab.view)
+        self.tab = tab
+
+    @Slot(str, str)
+    def formSubmitted(self, username, password):
+        self.tab.browser.offer_save_password(self.tab, username, password)
+
+    @Slot()
+    def passwordFieldFound(self):
+        self.tab.browser.on_password_field(self.tab)
+
+
+# ---------------------------------------------------------------- pengelola
+class PasswordManager(QDialog):
+    def __init__(self, browser):
+        super().__init__(browser)
+        self.store = browser.passwords
+        self.setWindowTitle("Pengelola Password")
+        self.resize(760, 520)
+        v = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.search = QLineEdit(placeholderText="Cari situs atau username…")
+        self.search.textChanged.connect(self.refresh)
+        top.addWidget(self.search, 1)
+        add = QPushButton("Tambah…")
+        add.clicked.connect(self._add)
+        imp = QPushButton("Impor dari Chrome/Firefox…")
+        imp.clicked.connect(browser.open_import)
+        top.addWidget(add)
+        top.addWidget(imp)
+        v.addLayout(top)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Situs", "Username", "Password"])
+        self.tree.setRootIsDecorated(False)
+        self.tree.setSortingEnabled(True)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        v.addWidget(self.tree, 1)
+        row = QHBoxLayout()
+        for text, slot in (("Tampilkan", self._reveal), ("Salin username", lambda: self._copy("username")),
+                           ("Salin password", lambda: self._copy("password")), ("Hapus", self._delete)):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        row.addStretch()
+        self.info = QLabel()
+        row.addWidget(self.info)
+        v.addLayout(row)
+        self.store.changed.connect(self.refresh)
+        self.refresh()
+
+    def _entry(self):
+        it = self.tree.currentItem()
+        if it is None:
+            return None
+        eid = it.data(0, Qt.ItemDataRole.UserRole)
+        return next((e for e in self.store.entries if e["id"] == eid), None)
+
+    def refresh(self):
+        try:
+            entries = self.store.entries
+        except RuntimeError as e:
+            self.info.setText(str(e))
+            return
+        q = self.search.text().lower()
+        self.tree.setSortingEnabled(False)
+        self.tree.clear()
+        for e in entries:
+            if q and q not in e["host"] and q not in e["username"].lower():
+                continue
+            it = QTreeWidgetItem([e["host"], e["username"], "••••••••"])
+            it.setData(0, Qt.ItemDataRole.UserRole, e["id"])
+            self.tree.addTopLevelItem(it)
+        self.tree.setSortingEnabled(True)
+        self.info.setText(f"{len(entries)} password · kunci di {self.store.key_location or '-'}")
+
+    def _reveal(self):
+        e = self._entry()
+        it = self.tree.currentItem()
+        if e and it:
+            it.setText(2, e["password"] if it.text(2).startswith("•") else "••••••••")
+
+    def _copy(self, field):
+        e = self._entry()
+        if e:
+            QGuiApplication.clipboard().setText(e[field])
+
+    def _delete(self):
+        e = self._entry()
+        if e and QMessageBox.question(self, "Hapus", f"Hapus password {e['username']} di {e['host']}?") \
+                == QMessageBox.StandardButton.Yes:
+            self.store.remove(e["id"])
+
+    def _add(self):
+        d = QDialog(self)
+        d.setWindowTitle("Tambah password")
+        f = QFormLayout(d)
+        host, user = QLineEdit(placeholderText="contoh.com"), QLineEdit()
+        pw = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+        f.addRow("Situs", host)
+        f.addRow("Username", user)
+        f.addRow("Password", pw)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        f.addRow(bb)
+        if d.exec() and host.text().strip() and pw.text():
+            h = host.text().strip()
+            h = h.split("://", 1)[-1].split("/", 1)[0]
+            self.store.put(h, user.text(), pw.text())
