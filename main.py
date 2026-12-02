@@ -18,6 +18,11 @@ def main():
         return
 
     raw = load_raw()
+    try:   # entri menu aplikasi + ikon untuk dock (hanya saat dijalankan dari source di Linux)
+        from raja.desktop_integration import ensure
+        ensure()
+    except Exception:
+        pass
     flags = raw.get("performance", {}).get("chromium_flags", "")
     if flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")

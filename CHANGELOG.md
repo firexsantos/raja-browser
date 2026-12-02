@@ -2,6 +2,12 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Ikon di dock/launcher Linux tampil sebagai ikon gerigi bawaan saat Raja Browser dijalankan dari
+  source. Kini entri menu aplikasi dan ikon (16–512 px) dipasang dan diperbarui otomatis.
+
 ## [0.5.2] - 2026-12-02
 
 ### Ditambahkan
