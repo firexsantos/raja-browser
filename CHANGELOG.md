@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.7.1] - 2026-12-02
 
 ### Diperbaiki
 - Pencarian dari halaman tab baru membuka `newtab.html?q=…` alih-alih mesin pencari. Alamat mesin
