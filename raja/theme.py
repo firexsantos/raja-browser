@@ -90,7 +90,9 @@ QPushButton#workspace {{ text-align: left; padding: 6px 8px; border-radius: 8px;
 QPushButton#workspace::menu-indicator {{ subcontrol-position: right center; right: 8px; }}
 QLineEdit#tabsearch {{ border-radius: 8px; padding: 4px 8px; font-size: 12px; }}
 QWidget#splitpane {{ border-left: 1px solid {border}; }}
-QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 10px; }}
+QFrame#card {{ background: {surface}; border: 1px solid {border}; border-right: none; border-bottom: none;
+    border-top-left-radius: 10px; }}
+QFrame#card[horizontal="true"] {{ border-left: none; border-top-left-radius: 0; }}
 QToolButton#newtab, QPushButton#newtab {{ padding: 7px 10px; border-radius: 8px; color: {muted};
     background: transparent; border: none; text-align: left; }}
 QToolButton#newtab:hover, QPushButton#newtab:hover {{ background: {hover}; color: {text}; }}

@@ -294,11 +294,12 @@ class MainWindow(QMainWindow):
         # halaman web tampil sebagai "kartu" dengan tepi membulat
         content = QWidget(objectName="contentwrap")
         self.content_layout = cv = QVBoxLayout(content)
-        cv.setContentsMargins(0, 0, 8, 8)
+        cv.setContentsMargins(0, 0, 0, 0)
         cv.setSpacing(0)
         self.card = QFrame(objectName="card")
         cl = QVBoxLayout(self.card)
-        cl.setContentsMargins(1, 1, 1, 1)
+        self.card_layout = cl
+        cl.setContentsMargins(1, 1, 0, 0)   # hanya garis kiri & atas: halaman menempel ke tepi kanan/bawah
         cl.setSpacing(0)
         self.stack = QStackedWidget()
         cl.addWidget(self.loadbar)
@@ -474,7 +475,8 @@ class MainWindow(QMainWindow):
             self.sidebar.setMinimumWidth(140)
             self.sidebar.setMaximumWidth(480)
             self.splitter.setSizes([cfg.get("tabs.sidebar_width", 230), 1200])
-            self.content_layout.setContentsMargins(0, 0, 8, 8)
+            self.card.setProperty("horizontal", False)
+            self.card_layout.setContentsMargins(1, 1, 0, 0)
         else:
             self.splitter.setOrientation(Qt.Orientation.Vertical)
             self.side_layout.setDirection(QVBoxLayout.Direction.RightToLeft)
@@ -482,7 +484,10 @@ class MainWindow(QMainWindow):
             self.sidebar.setMaximumWidth(16777215)
             self.sidebar.setFixedHeight(42)
             self.splitter.setSizes([42, 100000])
-            self.content_layout.setContentsMargins(8, 0, 8, 8)
+            self.card.setProperty("horizontal", True)
+            self.card_layout.setContentsMargins(0, 1, 0, 0)
+        self.card.style().unpolish(self.card)
+        self.card.style().polish(self.card)
         self.btn_newtab.setText("Tab baru" if vertical else "")
         self._paint_icons()
 

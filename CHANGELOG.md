@@ -2,6 +2,12 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Scrollbar halaman tidak menempel ke tepi kanan jendela karena ada jarak dan garis di sekeliling
+  halaman. Kini halaman menempel penuh ke tepi kanan dan bawah; garis pemisah hanya di kiri-atas.
+
 ## [0.5.3] - 2026-12-02
 
 ### Diperbaiki
