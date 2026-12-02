@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.3.1] - 2026-12-02
 
 ### Diperbaiki
 - Teks di dialog Pengaturan, Bookmark, Password, Unduhan, Impor, dan Tentang tidak terlihat saat
