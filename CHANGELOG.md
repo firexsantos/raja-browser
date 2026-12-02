@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.5.0] - 2026-12-02
 
 ### Ditambahkan
 - **Split view** (`Ctrl+Shift+E`): dua tab berdampingan dengan tombol tukar dan tutup.
