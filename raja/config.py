@@ -8,6 +8,16 @@ from PySide6.QtCore import QObject, QFileSystemWatcher, Signal
 
 APP_NAME = "Raja Browser"
 APP_ID = "raja-browser"
+
+# ====================================================================================
+# Raja Cloud — layanan backup & sinkronisasi resmi Anda (server di VPS sendiri).
+# Isi CLOUD_SERVER dengan alamat server Anda (yang dipasang dari folder server/),
+# contoh: "https://sync.raja-browser.com". Biarkan kosong untuk menyembunyikan
+# tawaran "Raja Cloud" (pengguna tetap bisa pakai server/folder sendiri).
+CLOUD_NAME = "Raja Cloud"
+CLOUD_SERVER = ""
+CLOUD_INVITE = ""   # kode undangan server Anda, bila pendaftaran dibatasi
+# ====================================================================================
 CONFIG_DIR = Path.home() / ".config" / APP_ID
 DATA_DIR = Path.home() / ".local" / "share" / APP_ID
 
@@ -89,6 +99,7 @@ DEFAULTS = {
     "translate": {"target": "id"},
     "sync": {"enabled": False, "folder": "", "interval_min": 10,
              "items": {"bookmarks": True, "passwords": True, "settings": True, "history": False}},
+    "onboarding_done": False,
     "update": {"check": True, "auto_download": True, "install_on_exit": True,
                "repo": "", "skip_version": ""},
     "performance": {

@@ -119,6 +119,8 @@ class MainWindow(QMainWindow):
         self.sponsor = SponsorBlock()
         self.sync = SyncManager(self)
         self.sync.status.connect(lambda m: self.flash(m, 6000))
+        self.sync.status.connect(lambda _m: self._update_sync_status())
+        self.config.changed.connect(self._update_sync_status)
         if self.sync.enabled():
             QTimer.singleShot(5000, self.sync.sync_async)
         self.bookmarks.changed.connect(lambda: (self.update_urlbar(), self._refresh_completer()))
@@ -135,6 +137,9 @@ class MainWindow(QMainWindow):
 
         if not (config.get("tabs.restore_session") and self.restore_session()):
             self.new_tab()
+        self._update_sync_status()
+        from .onboarding import maybe_show
+        QTimer.singleShot(600, lambda: maybe_show(self))
 
     # =========================================================== UI
     def _build_ui(self):
@@ -355,8 +360,13 @@ class MainWindow(QMainWindow):
 
         # --- status bar
         sb = self.statusBar()
+        self.lbl_sync = QToolButton(objectName="syncstatus", autoRaise=True)
+        self.lbl_sync.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lbl_sync.clicked.connect(self.open_sync)
+        self.lbl_sync.hide()
         self.lbl_ram = QLabel()
         self.lbl_tabs = QLabel()
+        sb.addPermanentWidget(self.lbl_sync)
         sb.addPermanentWidget(self.lbl_tabs)
         sb.addPermanentWidget(self.lbl_ram)
 
@@ -1775,6 +1785,22 @@ class MainWindow(QMainWindow):
     # =========================================================== status
     def flash(self, msg, ms=5000):
         self.statusBar().showMessage(msg, ms)
+
+    def _update_sync_status(self):
+        from .config import CLOUD_NAME
+        if not self.sync.enabled():
+            self.lbl_sync.setVisible(False)
+            return
+        mode = self.sync.mode()
+        if mode == "cloud":
+            label = CLOUD_NAME
+        elif mode == "server":
+            label = "server"
+        else:
+            label = "folder"
+        self.lbl_sync.setText(f"  ☁ {label}  ")
+        self.lbl_sync.setToolTip(f"Tersinkron ke {label} — klik untuk pengaturan sinkronisasi")
+        self.lbl_sync.setVisible(True)
 
     def update_stats(self):
         tabs = self.tablist.tabs()

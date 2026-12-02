@@ -2,6 +2,19 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Raja Cloud** — layanan backup & sinkronisasi resmi (server VPS Anda), opt-in dan transparan:
+  - Layar sambutan saat pertama dibuka menawarkan daftar/masuk Raja Cloud, atau "Nanti saja".
+  - Mode "Raja Cloud" di dialog Sinkronisasi dengan alamat server sudah terisi (pengguna hanya isi
+    username & password), di samping pilihan server/folder sendiri.
+  - Indikator "☁ Raja Cloud" di status bar; klik untuk pengaturan sinkronisasi.
+  - Tombol "Hapus akun dan data" untuk menghapus seluruh data pengguna di server.
+  - Tetap end-to-end terenkripsi: data dienkripsi di perangkat dengan password akun, server tidak bisa membacanya.
+  - Pemilik browser cukup mengisi `CLOUD_SERVER` di `raja/config.py`; bila kosong, fitur Raja Cloud disembunyikan
+    dan pengguna tetap bisa memakai server/folder sendiri.
+
 ## [0.8.0] - 2026-12-02
 
 ### Ditambahkan

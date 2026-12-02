@@ -83,7 +83,7 @@ Semuanya bisa dinyalakan atau dimatikan di Pengaturan → Fitur. Unduh hanya kon
 - **Panel AI** (`Ctrl+Shift+A`) memakai akun Claude, ChatGPT, atau Gemini Anda sendiri, tanpa API key
 - **Kirim halaman ke AI** (`Ctrl+Shift+S`) sebagai konteks, atau blok teks lalu klik kanan → "Tanya AI"
 - **Sinkronisasi** bookmark, password, pengaturan, dan riwayat dengan enkripsi end-to-end, lewat:
-  - **server sendiri di VPS** dengan akun yang didaftarkan dari browser (lihat [server/README.md](server/README.md)), atau
+  - **Raja Cloud / server sendiri di VPS** dengan akun yang didaftarkan dari browser (opt-in, lihat [server/README.md](server/README.md)), atau
   - satu file terenkripsi di folder Google Drive, Dropbox, OneDrive, atau Syncthing Anda.
 
 ### Serba dinamis
@@ -141,6 +141,7 @@ raja/devtools.py        DevTools, mode responsif, penampil JSON
 raja/updater.py         pemeriksa & pemasang update
 raja/…                  bookmark, unduhan, riwayat, capture, mini player, palette, tema, ikon
 packaging/              PyInstaller, pembuat .deb, installer Inno Setup
+raja/onboarding.py      layar sambutan + pendaftaran Raja Cloud (opt-in)
 server/                 server sinkronisasi untuk VPS (Python murni) + install.sh
 scripts/make_brand.py   membuat ikon dan logo
 scripts/release.sh      menerbitkan versi baru
@@ -150,6 +151,9 @@ scripts/release.sh      menerbitkan versi baru
 - Build `.deb` lokal: `PYTHON=.venv/bin/python bash packaging/linux/build_deb.sh`
 - Rilis: catat perubahan di `CHANGELOG.md` di bawah `## [Belum dirilis]`, lalu `bash scripts/release.sh X.Y.Z`.
   GitHub Actions membangun `.deb` dan `.exe` lalu menerbitkan Release.
+- **Raja Cloud:** pasang server dari `server/` di VPS, lalu isi `CLOUD_SERVER` (dan `CLOUD_INVITE` bila perlu)
+  di `raja/config.py` dengan alamat server Anda. Browser lalu menawarkan backup opt-in ke server itu,
+  tetap end-to-end terenkripsi. Kosongkan `CLOUD_SERVER` untuk mematikan tawaran ini.
 
 ## Catatan
 

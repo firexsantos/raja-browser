@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox)
 
-from .config import DATA_DIR
+from .config import CLOUD_INVITE, CLOUD_NAME, CLOUD_SERVER, DATA_DIR
 
 SYNC_NAME = "raja-browser-sync.enc"
 STATE_FILE = DATA_DIR / "sync-state.json"
@@ -252,16 +252,19 @@ class SyncManager(QObject):
     def mode(self):
         return self.config.get("sync.mode", "folder")
 
+    def server_url(self):
+        return CLOUD_SERVER if self.mode() == "cloud" else self.config.get("sync.server_url", "")
+
     def enabled(self):
         if not self.config.get("sync.enabled") or not _secret("get"):
             return False
-        if self.mode() == "server":
-            return bool(self.config.get("sync.server_url") and _secret("get", purpose="sync-token"))
+        if self.mode() in ("server", "cloud"):
+            return bool(self.server_url() and _secret("get", purpose="sync-token"))
         return bool(self.config.get("sync.folder"))
 
     def backend(self):
-        if self.mode() == "server":
-            return ServerBackend(self.config.get("sync.server_url"), _secret("get", purpose="sync-token"))
+        if self.mode() in ("server", "cloud"):
+            return ServerBackend(self.server_url(), _secret("get", purpose="sync-token"))
         return FolderBackend(self.config.get("sync.folder", ""))
 
     def reconfigure(self):
@@ -440,25 +443,30 @@ class SyncDialog(QDialog):
         self.setWindowTitle("Sinkronisasi")
         v = QVBoxLayout(self)
         row = QHBoxLayout()
-        self.r_server = QRadioButton("Server sendiri (VPS) dengan akun")
-        self.r_folder = QRadioButton("Folder cloud (Google Drive, Dropbox, …)")
+        self.r_cloud = QRadioButton(f"{CLOUD_NAME} (akun)")
+        self.r_server = QRadioButton("Server sendiri (VPS)")
+        self.r_folder = QRadioButton("Folder cloud")
         grp = QButtonGroup(self)
-        grp.addButton(self.r_server)
-        grp.addButton(self.r_folder)
-        row.addWidget(self.r_server)
-        row.addWidget(self.r_folder)
+        for r in (self.r_cloud, self.r_server, self.r_folder):
+            grp.addButton(r)
+            row.addWidget(r)
         row.addStretch()
         v.addLayout(row)
+        self.r_cloud.setVisible(bool(CLOUD_SERVER))
         self.pages = QStackedWidget()
         v.addWidget(self.pages)
 
         # --- halaman server
         ps = QWidget()
         f = QFormLayout(ps)
-        f.addRow(QLabel("Data dienkripsi di browser sebelum dikirim. Server hanya menyimpan data terenkripsi\n"
-                        "dan tidak pernah menerima password Anda. Jangan lupa password: tanpa itu data tidak bisa dibuka."))
+        self.srv_note = QLabel("Data dienkripsi di browser sebelum dikirim. Server hanya menyimpan data "
+                               "terenkripsi dan tidak pernah menerima password Anda.\nJangan lupa password: "
+                               "tanpa itu data tidak bisa dibuka — bahkan oleh admin server.")
+        self.srv_note.setWordWrap(True)
+        f.addRow(self.srv_note)
         self.url = QLineEdit(cfg.get("sync.server_url", ""), placeholderText="https://sync.domainanda.com")
-        f.addRow("Alamat server", self.url)
+        self.url_label = QLabel("Alamat server")
+        f.addRow(self.url_label, self.url)
         self.user = QLineEdit(cfg.get("sync.username", ""), placeholderText="username")
         f.addRow("Username", self.user)
         self.pw = QLineEdit(echoMode=QLineEdit.EchoMode.Password, placeholderText="minimal 8 karakter")
@@ -466,15 +474,18 @@ class SyncDialog(QDialog):
         self.pw2 = QLineEdit(echoMode=QLineEdit.EchoMode.Password, placeholderText="ulangi (untuk daftar)")
         f.addRow("Ulangi password", self.pw2)
         self.invite = QLineEdit(placeholderText="jika server meminta kode undangan")
-        f.addRow("Kode undangan", self.invite)
+        self.invite_label = QLabel("Kode undangan")
+        f.addRow(self.invite_label, self.invite)
         brow = QHBoxLayout()
         self.btn_login = QPushButton("Masuk", objectName="primary")
         self.btn_reg = QPushButton("Daftar akun baru")
         self.btn_logout = QPushButton("Keluar")
+        self.btn_delacc = QPushButton("Hapus akun dan data")
         self.btn_login.clicked.connect(lambda: self._account("login"))
         self.btn_reg.clicked.connect(lambda: self._account("register"))
         self.btn_logout.clicked.connect(self._logout)
-        for b in (self.btn_login, self.btn_reg, self.btn_logout):
+        self.btn_delacc.clicked.connect(self._delete_account)
+        for b in (self.btn_login, self.btn_reg, self.btn_logout, self.btn_delacc):
             brow.addWidget(b)
         brow.addStretch()
         f.addRow("", brow)
@@ -523,9 +534,14 @@ class SyncDialog(QDialog):
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
 
-        self.r_server.toggled.connect(lambda on: self.pages.setCurrentIndex(0 if on else 1))
-        (self.r_server if self.mgr.mode() == "server" else self.r_folder).setChecked(True)
-        self.pages.setCurrentIndex(0 if self.mgr.mode() == "server" else 1)
+        self.r_cloud.toggled.connect(self._mode_changed)
+        self.r_server.toggled.connect(self._mode_changed)
+        self.r_folder.toggled.connect(self._mode_changed)
+        m = self.mgr.mode()
+        start = self.r_cloud if (m == "cloud" and CLOUD_SERVER) else self.r_server if m == "server" else \
+            self.r_folder if m == "folder" else (self.r_cloud if CLOUD_SERVER else self.r_server)
+        start.setChecked(True)
+        self._mode_changed()
         self.mgr.status.connect(self.status.setText)
         try:
             last = json.loads(STATE_FILE.read_text("utf-8")).get("last")
@@ -541,11 +557,31 @@ class SyncDialog(QDialog):
         tok = _secret("get", purpose="sync-token")
         user = self.browser.config.get("sync.username", "")
         logged = bool(tok and user)
-        self.acct.setText(f"✔ Masuk sebagai <b>{user}</b> di {self.browser.config.get('sync.server_url', '')}"
-                          if logged else "Belum masuk.")
+        where = CLOUD_NAME if self.browser.config.get("sync.mode") == "cloud" else \
+            self.browser.config.get("sync.server_url", "")
+        self.acct.setText(f"✔ Masuk sebagai <b>{user}</b> di {where}" if logged else "Belum masuk.")
         self.btn_logout.setVisible(logged)
+        self.btn_delacc.setVisible(logged)
+
+    def _mode_changed(self, *_):
+        cloud = self.r_cloud.isChecked()
+        self.pages.setCurrentIndex(1 if self.r_folder.isChecked() else 0)
+        # mode Raja Cloud: alamat server sudah tetap, jadi kolom URL disembunyikan
+        self.url.setVisible(not cloud)
+        self.url_label.setVisible(not cloud)
+        self.invite.setVisible(not cloud)
+        self.invite_label.setVisible(not cloud)
+        if cloud:
+            self.srv_note.setText(f"Backup & sinkron ke {CLOUD_NAME}. Data dienkripsi di perangkat Anda dengan "
+                                  "password akun — server kami tidak bisa membacanya.\nJangan lupa password: "
+                                  "tanpa itu data tidak bisa dibuka.")
+
+    def _is_cloud(self):
+        return self.r_cloud.isChecked()
 
     def _url(self):
+        if self._is_cloud():
+            return CLOUD_SERVER.rstrip("/")
         u = self.url.text().strip().rstrip("/")
         if u and "://" not in u:
             u = "https://" + u
@@ -570,7 +606,7 @@ class SyncDialog(QDialog):
         try:
             payload = {"username": user, "auth_key": auth_key(pw, user)}
             if kind == "register":
-                payload["invite"] = self.invite.text().strip()
+                payload["invite"] = CLOUD_INVITE if self._is_cloud() else self.invite.text().strip()
             code, body, _ = api(url, "POST", f"/api/{kind}", payload=payload)
         except Exception as e:
             QMessageBox.warning(self, "Sinkronisasi", f"Server tidak bisa dihubungi:\n{e}")
@@ -593,12 +629,37 @@ class SyncDialog(QDialog):
         _secret("set", token, purpose="sync-token")
         _secret("set", pw)
         cfg = self.browser.config
-        cfg.data.setdefault("sync", {}).update(mode="server", server_url=url, username=user)
+        upd = {"mode": "cloud" if self._is_cloud() else "server", "username": user}
+        if not self._is_cloud():
+            upd["server_url"] = url
+        cfg.data.setdefault("sync", {}).update(upd)
         cfg.save()
         self.pw.clear()
         self.pw2.clear()
         self._refresh_account()
         self._enable(skip_secret=True)
+
+    def _delete_account(self):
+        if QMessageBox.warning(self, "Hapus akun", "Hapus akun dan SEMUA data Anda di server? Tindakan ini tidak "
+                               "bisa dibatalkan. Data di perangkat ini tetap ada.",
+                               QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        url = self.mgr.server_url()
+        tok = _secret("get", purpose="sync-token")
+        try:
+            code, body, _ = api(url, "DELETE", "/api/account", tok)
+        except Exception as e:
+            QMessageBox.warning(self, "Hapus akun", f"Gagal menghubungi server: {e}")
+            return
+        if code == 200:
+            _secret("delete", purpose="sync-token")
+            self.browser.config.set("sync.enabled", False)
+            self.mgr.reconfigure()
+            self._refresh_account()
+            self.status.setText("Akun dan data di server dihapus.")
+        else:
+            QMessageBox.warning(self, "Hapus akun", api_error(body, f"Server menjawab {code}"))
 
     def _logout(self):
         url, tok = self.browser.config.get("sync.server_url", ""), _secret("get", purpose="sync-token")
@@ -622,7 +683,7 @@ class SyncDialog(QDialog):
     # ------------------------------------------------------------ aktif / nonaktif
     def _enable(self, skip_secret=False):
         cfg = self.browser.config
-        server = self.r_server.isChecked()
+        server = self.r_server.isChecked() or self.r_cloud.isChecked()
         if server:
             if not _secret("get", purpose="sync-token"):
                 QMessageBox.information(self, "Sinkronisasi", "Masuk atau daftar akun dulu.")
@@ -651,8 +712,9 @@ class SyncDialog(QDialog):
                 QMessageBox.warning(self, "Sinkronisasi", "Isi frasa sandi.")
                 return
             cfg.data.setdefault("sync", {})["folder"] = folder
+        mode = ("cloud" if self.r_cloud.isChecked() else "server") if server else "folder"
         cfg.data.setdefault("sync", {}).update(
-            enabled=True, mode="server" if server else "folder", interval_min=self.interval.value(),
+            enabled=True, mode=mode, interval_min=self.interval.value(),
             items={k: cb.isChecked() for k, cb in self.cbs.items()})
         cfg.save()
         cfg.changed.emit()
