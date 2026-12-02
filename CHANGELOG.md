@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.5.5] - 2026-12-02
 
 ### Diubah
 - Semua kontrol dibuat elegan dan seragam: dropdown berbentuk kapsul dengan chevron, daftar pilihan
