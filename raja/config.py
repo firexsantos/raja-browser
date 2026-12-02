@@ -108,6 +108,7 @@ DEFAULTS = {
         "fullscreen": "F11",
         "settings": "Ctrl+,",
         "toggle_sidebar": "Ctrl+B",
+        "home": "Alt+Home",
         "command_palette": "Ctrl+K",
         "bookmark_page": "Ctrl+D",
         "bookmarks_bar": "Ctrl+Shift+B",

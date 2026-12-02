@@ -2,6 +2,20 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah
+- Tampilan bagian atas dirombak: bilah alamat menyatu (kapsul) dengan ikon keamanan, domain
+  ditebalkan, label container, serta tombol reader, bookmark, dan perisai di dalamnya.
+- Halaman web tampil sebagai kartu dengan tepi membulat; garis progres pindah ke atas kartu.
+- Tombol "Tab baru" di sidebar rata kiri; pilihan container lewat tombol terpisah.
+- Tombol Beranda pindah ke menu (shortcut `Alt+Home`).
+
+### Ditambahkan
+- Info situs (klik ikon gembok): status HTTPS, jumlah pelacak diblokir, perlindungan per situs,
+  daftar izin situs yang bisa dicabut, reset zoom, salin alamat.
+- Peringatan visual untuk situs HTTP yang tidak aman.
+
 ## [0.3.1] - 2026-12-02
 
 ### Diperbaiki

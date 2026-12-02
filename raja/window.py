@@ -4,9 +4,9 @@ import os
 import re
 import time
 
-from PySide6.QtCore import QStringListModel, Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QHBoxLayout, QLabel, QPushButton,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 from PySide6.QtWebEngineCore import QWebEnginePage
@@ -26,6 +26,7 @@ from .passwords import WORLD, FormBridge, PasswordManager, PasswordStore, fill_j
 from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
 from .tabs import LS, Tab, TabList
+from .urlbar import Omnibox
 from .theme import palette, qpalette, stylesheet
 
 NEWTAB_FILE = DATA_DIR / "newtab.html"
@@ -152,9 +153,10 @@ class MainWindow(QMainWindow):
         self.btn_back = tb("back", "Kembali", lambda: self._view_action(QWebEnginePage.WebAction.Back))
         self.btn_fwd = tb("forward", "Maju", lambda: self._view_action(QWebEnginePage.WebAction.Forward))
         self.btn_reload = tb("reload", "Muat ulang", self.reload_or_stop)
-        tb("home", "Beranda", lambda: self.navigate(self.home_url()))
 
-        self.urlbar = QLineEdit(objectName="urlbar")
+        self.omnibox = Omnibox(lambda: self.palette_colors)
+        self.urlbar = self.omnibox.edit
+        self.omnibox.lock.clicked.connect(self.site_info)
         self.urlbar.setPlaceholderText("Cari atau ketik alamat")
         self.urlbar.returnPressed.connect(lambda: self.navigate(self.urlbar.text()))
         self._hist_model = QStringListModel([u for u, _ in self.history])
@@ -164,17 +166,27 @@ class MainWindow(QMainWindow):
         comp.setMaxVisibleItems(10)
         comp.activated.connect(self.navigate)
         self.urlbar.setCompleter(comp)
-        t.addSpacing(6)
-        t.addWidget(self.urlbar, 1)
-        t.addSpacing(6)
+        t.addSpacing(8)
+        t.addWidget(self.omnibox, 1)
+        t.addSpacing(8)
 
-        self.btn_key = tb("key", "Isi password tersimpan (Ctrl+Shift+L)", lambda: self.autofill(menu=True))
+        def ib(icon_name, tip, slot, text=""):
+            """Tombol kecil di dalam bilah alamat."""
+            b = QToolButton(text=text, toolTip=tip)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if text
+                                 else Qt.ToolButtonStyle.ToolButtonIconOnly)
+            b.setProperty("icon_name", icon_name)
+            self._icon_buttons.append(b)
+            b.clicked.connect(slot)
+            return self.omnibox.add_button(b)
+
+        self.btn_key = ib("key", "Isi password tersimpan (Ctrl+Shift+L)", lambda: self.autofill(menu=True))
         self.btn_key.hide()
-        self.btn_star = tb("star", "Bookmark halaman ini (Ctrl+D)", self.bookmark_page)
-        self.btn_shield = tb("shield", "Pemblokir iklan & pelacak", self.shield_menu, text="0")
+        self.btn_reader = ib("book", "Reader mode (Ctrl+Alt+R)", lambda: self.open_reader())
+        self.btn_star = ib("star", "Bookmark halaman ini (Ctrl+D)", self.bookmark_page)
+        self.btn_shield = ib("shield", "Pemblokir iklan dan pelacak", self.shield_menu, text="0")
         self.btn_dl = tb("download", "Unduhan (Ctrl+J)", self.open_downloads, text="")
         self.btn_dl.hide()
-        self.btn_reader = tb("book", "Reader mode", lambda: self.open_reader())
         self.btn_ai = tb("sparkles", "Panel AI (Claude / ChatGPT / Gemini)", lambda: self.toggle_ai(), True, text="AI")
         self.btn_menu = QToolButton(toolTip="Menu")
         self.btn_menu.setProperty("icon_name", "more")
@@ -223,7 +235,6 @@ class MainWindow(QMainWindow):
 
         self.loadbar = QProgressBar(objectName="loadbar", textVisible=False, maximumHeight=2)
         self.loadbar.setRange(0, 100)
-        v.addWidget(self.loadbar)
 
         # --- sidebar + konten
         self.splitter = QSplitter()
@@ -232,26 +243,40 @@ class MainWindow(QMainWindow):
         self.side_layout = QVBoxLayout(self.sidebar)
         self.side_layout.setContentsMargins(6, 4, 2, 6)
         self.side_layout.setSpacing(4)
-        self.btn_newtab = QToolButton(text="Tab baru")
-        self.btn_newtab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.btn_newtab = QPushButton("Tab baru", objectName="newtab", flat=True)
+        self.btn_newtab.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_newtab.setProperty("icon_name", "plus")
         self._icon_buttons.append(self.btn_newtab)
-        self.btn_newtab.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.btn_newtab.clicked.connect(lambda: self.new_tab())
         self.container_menu = QMenu(self)
-        self.btn_newtab.setMenu(self.container_menu)
+        self.btn_container = QToolButton(toolTip="Tab baru di container…", objectName="newtab")
+        self.btn_container.setProperty("icon_name", "layers")
+        self._icon_buttons.append(self.btn_container)
+        self.btn_container.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.btn_container.setMenu(self.container_menu)
         self.tablist = TabList(self)
         self.tablist.currentItemChanged.connect(self._on_current_changed)
-        self.side_layout.addWidget(self.btn_newtab)
+        newrow = QHBoxLayout()
+        newrow.setSpacing(2)
+        newrow.addWidget(self.btn_newtab, 1)
+        newrow.addWidget(self.btn_container)
+        self.side_layout.addLayout(newrow)
         self.side_layout.addWidget(self.tablist, 1)
 
-        content = QWidget()
-        cv = QVBoxLayout(content)
-        cv.setContentsMargins(0, 0, 0, 0)
+        # halaman web tampil sebagai "kartu" dengan tepi membulat
+        content = QWidget(objectName="contentwrap")
+        self.content_layout = cv = QVBoxLayout(content)
+        cv.setContentsMargins(0, 0, 8, 8)
         cv.setSpacing(0)
+        self.card = QFrame(objectName="card")
+        cl = QVBoxLayout(self.card)
+        cl.setContentsMargins(1, 1, 1, 1)
+        cl.setSpacing(0)
         self.stack = QStackedWidget()
-        cv.addWidget(self.stack, 1)
-        cv.addWidget(self._build_findbar())
+        cl.addWidget(self.loadbar)
+        cl.addWidget(self.stack, 1)
+        cl.addWidget(self._build_findbar())
+        cv.addWidget(self.card)
 
         self.splitter.addWidget(self.sidebar)
         self.splitter.addWidget(content)
@@ -293,6 +318,7 @@ class MainWindow(QMainWindow):
             return a
 
         add("new_tab", "Tab baru", lambda: self.new_tab())
+        add("home", "Beranda", lambda: self.navigate(self.home_url()))
         add("new_private_tab", "🕶 Tab privat", lambda: self.new_tab(container=P.PRIVATE))
         add("reopen_tab", "Buka lagi tab yang ditutup", self.reopen_tab)
         m.addSeparator()
@@ -366,6 +392,7 @@ class MainWindow(QMainWindow):
             self.sidebar.setMinimumWidth(140)
             self.sidebar.setMaximumWidth(480)
             self.splitter.setSizes([cfg.get("tabs.sidebar_width", 230), 1200])
+            self.content_layout.setContentsMargins(0, 0, 8, 8)
         else:
             self.splitter.setOrientation(Qt.Orientation.Vertical)
             self.side_layout.setDirection(QVBoxLayout.Direction.RightToLeft)
@@ -373,9 +400,8 @@ class MainWindow(QMainWindow):
             self.sidebar.setMaximumWidth(16777215)
             self.sidebar.setFixedHeight(42)
             self.splitter.setSizes([42, 100000])
+            self.content_layout.setContentsMargins(8, 0, 8, 8)
         self.btn_newtab.setText("Tab baru" if vertical else "")
-        self.btn_newtab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if vertical
-                                           else Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._paint_icons()
 
         self.container_menu.clear()
@@ -403,7 +429,7 @@ class MainWindow(QMainWindow):
             name = b.property("icon_name")
             if name:
                 b.setIcon(icons.icon(name, self.palette_colors["text"]))
-                b.setIconSize(ICON_SIZE)
+                b.setIconSize(QSize(16, 16) if b.objectName() == "inbox" else ICON_SIZE)
 
     def _install_shortcuts(self):
         for s in self._shortcuts:
@@ -435,6 +461,7 @@ class MainWindow(QMainWindow):
         "zoom_reset": "Reset zoom", "devtools": "DevTools", "reader": "Reader mode",
         "ai_panel": "Panel AI", "ai_send_page": "Kirim halaman ke AI", "fullscreen": "Layar penuh",
         "settings": "Pengaturan", "toggle_sidebar": "Sembunyikan/tampilkan sidebar tab",
+        "home": "Beranda", "site_info": "Info situs & izin",
         "command_palette": "Command palette", "bookmark_page": "Bookmark halaman ini",
         "bookmarks_bar": "Tampilkan/sembunyikan bilah bookmark", "bookmarks": "Pengelola bookmark",
         "downloads": "Unduhan", "autofill": "Isi password tersimpan", "passwords": "Pengelola password",
@@ -468,6 +495,8 @@ class MainWindow(QMainWindow):
             "fullscreen": self.toggle_fullscreen,
             "settings": self.open_settings,
             "toggle_sidebar": self.toggle_sidebar,
+            "home": lambda: self.navigate(self.home_url()),
+            "site_info": self.site_info,
             "command_palette": self.open_palette,
             "bookmark_page": self.bookmark_page,
             "bookmarks_bar": self.toggle_bookmarks_bar,
@@ -712,8 +741,8 @@ class MainWindow(QMainWindow):
             self.urlbar.setText(text)
             self.urlbar.setCursorPosition(0)
         color = self.profiles.color(tab.container)
-        self.urlbar.setStyleSheet(
-            f"QLineEdit#urlbar{{border-left:4px solid {color};}}" if color else "")
+        self.omnibox.set_container(tab.container if tab.container != P.DEFAULT else "", color)
+        self._update_lock(tab, url)
         self.urlbar.setPlaceholderText(f"[{tab.container}] Cari atau ketik alamat"
                                        if tab.container != P.DEFAULT else "Cari atau ketik alamat")
         if tab.view is not None:
@@ -721,6 +750,63 @@ class MainWindow(QMainWindow):
             self.btn_back.setEnabled(h.canGoBack())
             self.btn_fwd.setEnabled(h.canGoForward())
         self._update_shield()
+
+    # =========================================================== keamanan & info situs
+    def _update_lock(self, tab, url):
+        pal = self.palette_colors
+        if tab.html is not None:
+            name, color, tip = "book", pal["accent"], "Reader mode"
+        elif url.scheme() == "https":
+            name, color, tip = "lock", pal["muted"], "Koneksi aman (HTTPS) — klik untuk info situs"
+        elif url.scheme() == "http" and url.host() not in ("localhost", "127.0.0.1"):
+            name, color, tip = "alert", "#e8a33d", "Koneksi TIDAK aman (HTTP) — jangan masukkan password"
+        elif url.isEmpty() or url == self.newtab_url():
+            name, color, tip = "search", pal["muted"], "Cari atau ketik alamat"
+        else:
+            name, color, tip = "globe", pal["muted"], url.scheme()
+        self.omnibox.lock.setIcon(icons.icon(name, color, 16))
+        self.omnibox.lock.setIconSize(QSize(16, 16))
+        self.omnibox.lock.setToolTip(tip)
+
+    def site_info(self):
+        tab = self.current_tab()
+        if tab is None or tab.view is None:
+            return
+        url = tab.current_url()
+        host = url.host()
+        m = QMenu(self)
+        if not host:
+            m.addAction("Halaman lokal").setEnabled(False)
+        else:
+            m.addAction(host).setEnabled(False)
+            secure = url.scheme() == "https"
+            m.addAction("🔒 Koneksi aman (HTTPS)" if secure else "⚠ Koneksi tidak aman (HTTP)").setEnabled(False)
+            if tab.container != P.DEFAULT:
+                m.addAction(f"Container: {tab.container}").setEnabled(False)
+            m.addSeparator()
+            allowed = self.adblocker.is_allowlisted(host)
+            a = m.addAction(f"Perlindungan pelacak ({self.adblocker.count_for(host)} diblokir)")
+            a.setCheckable(True)
+            a.setChecked(self.config.get("adblock.enabled") and not allowed)
+            a.triggered.connect(lambda: self._toggle_allow(host))
+            origin = QUrl(f"{url.scheme()}://{url.authority()}")
+            perms = [pm for pm in tab.view.page().profile().listPermissionsForOrigin(origin)
+                     if pm.state().name != "Ask"]
+            if perms:
+                sub = m.addMenu("Izin situs")
+                for pm in perms:
+                    kind = PERMISSION_NAMES.get(pm.permissionType().name, pm.permissionType().name)
+                    state = "diizinkan" if pm.state().name == "Granted" else "ditolak"
+                    sub.addAction(f"Cabut: {kind} ({state})", lambda pm=pm: (pm.reset(),
+                                  self.flash("Izin dicabut — muat ulang halaman")))
+            else:
+                m.addAction("Belum ada izin khusus untuk situs ini").setEnabled(False)
+        z = tab.view.zoomFactor()
+        if abs(z - 1.0) > 0.01:
+            m.addAction(f"Reset zoom ({int(z * 100)}%)", lambda: self.zoom(0))
+        m.addSeparator()
+        m.addAction("Salin alamat", lambda: QApplication.clipboard().setText(url.toString()))
+        m.exec(self.omnibox.lock.mapToGlobal(self.omnibox.lock.rect().bottomLeft()))
 
     # =========================================================== navigasi
     def navigate(self, text):

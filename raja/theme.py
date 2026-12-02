@@ -66,7 +66,22 @@ QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {{
     background: {surface2}; border: 1px solid {border}; border-radius: 8px; padding: 5px 8px;
     selection-background-color: {accent}; }}
 QLineEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {accent}; }}
-QLineEdit#urlbar {{ border-radius: 16px; padding: 6px 14px; font-size: 14px; }}
+QWidget#toolbar {{ padding: 0; }}
+QFrame#omnibox {{ background: {surface2}; border: 1px solid {border}; border-radius: 18px; }}
+QFrame#omnibox:hover {{ border-color: {muted}; }}
+QFrame#omnibox[focused="true"] {{ background: {surface}; border: 2px solid {accent}; }}
+QLineEdit#urlbar {{ background: transparent; border: none; padding: 0 6px; font-size: 14px;
+    selection-background-color: {accent}; }}
+QLineEdit#urlbar:focus {{ border: none; }}
+QToolButton#lock, QToolButton#inbox {{ padding: 4px 6px; border-radius: 13px; color: {muted}; }}
+QToolButton#lock:hover, QToolButton#inbox:hover {{ background: {hover}; }}
+QLabel#containertag {{ color: white; border-radius: 9px; padding: 1px 9px; margin: 0 4px;
+    font-size: 11px; font-weight: 600; }}
+QWidget#contentwrap {{ background: {bg}; }}
+QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 10px; }}
+QToolButton#newtab, QPushButton#newtab {{ padding: 7px 10px; border-radius: 8px; color: {muted};
+    background: transparent; border: none; text-align: left; }}
+QToolButton#newtab:hover, QPushButton#newtab:hover {{ background: {hover}; color: {text}; }}
 QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {border}; selection-background-color: {accent}; }}
 QListWidget#tablist {{ background: transparent; border: none; outline: none; }}
 QMenu {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 4px; }}
