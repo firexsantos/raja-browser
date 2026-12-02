@@ -33,6 +33,7 @@ def main():
     QApplication.setApplicationName(APP_ID)
     QApplication.setDesktopFileName(APP_ID)
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")   # gaya netral yang selalu mengikuti palet tema Raja Browser
     from raja import resource_path
     app.setWindowIcon(QIcon(str(resource_path("assets", "raja.png"))))
 

@@ -118,7 +118,7 @@ class SettingsDialog(QDialog):
         self.template = QPlainTextEdit(d["ai"]["prompt_template"])
         self.template.setToolTip("Variabel: {title} {url} {content}")
         f.addRow("Template konteks\n{title} {url} {content}", self.template)
-        tabs.addTab(w, "Container & AI")
+        tabs.addTab(w, "Container dan AI")
 
         row = QHBoxLayout()
         b1 = QPushButton("Buka settings.json")

@@ -2,6 +2,13 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Teks di dialog Pengaturan, Bookmark, Password, Unduhan, Impor, dan Tentang tidak terlihat saat
+  tema Raja Browser gelap tapi tema sistem terang. Semua dialog kini mengikuti tema Raja Browser.
+- Label "Container & AI" dan "Tentang & update" tampil dengan garis bawah yang salah.
+
 ## [0.3.0] - 2026-12-02
 
 ### Ditambahkan

@@ -26,7 +26,7 @@ from .passwords import WORLD, FormBridge, PasswordManager, PasswordStore, fill_j
 from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
 from .tabs import LS, Tab, TabList
-from .theme import palette, stylesheet
+from .theme import palette, qpalette, stylesheet
 
 NEWTAB_FILE = DATA_DIR / "newtab.html"
 SESSION_FILE = DATA_DIR / "session.json"
@@ -322,7 +322,7 @@ class MainWindow(QMainWindow):
         add("passwords", "Password", self.open_passwords)
         add("import", "Impor dari Chrome/Firefox…", self.open_import)
         add("settings", "⚙ Pengaturan", self.open_settings)
-        add("about", f"Tentang & update (v{__version__})", self.open_about)
+        add("about", f"Tentang dan update (v{__version__})", self.open_about)
         m.addSeparator()
         m.addAction("Keluar", self.close)
         return m
@@ -351,7 +351,9 @@ class MainWindow(QMainWindow):
     def apply_config(self):
         cfg = self.config
         self.palette_colors = palette(cfg.get("theme.mode"), cfg.get("theme.accent"))
-        QApplication.instance().setStyleSheet(stylesheet(cfg.get("theme.mode"), cfg.get("theme.accent")))
+        app = QApplication.instance()
+        app.setPalette(qpalette(cfg.get("theme.mode"), cfg.get("theme.accent")))
+        app.setStyleSheet(stylesheet(cfg.get("theme.mode"), cfg.get("theme.accent")))
         self._write_newtab()
 
         vertical = cfg.get("tabs.vertical", True)

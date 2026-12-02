@@ -1,4 +1,5 @@
 """Tema dinamis yang dibuat dari mode (dark/light) + warna aksen di settings.json."""
+from PySide6.QtGui import QColor, QPalette
 
 
 def palette(mode, accent):
@@ -9,10 +10,49 @@ def palette(mode, accent):
                 text="#e7e7ea", muted="#9a9ba6", hover="#2f3038", accent=accent)
 
 
+def qpalette(mode, accent):
+    """Palet Qt untuk seluruh aplikasi, supaya dialog & widget bawaan ikut tema (bukan tema sistem)."""
+    p = palette(mode, accent)
+    pal = QPalette()
+    R = QPalette.ColorRole
+    G = QPalette.ColorGroup
+    for role, key in ((R.Window, "bg"), (R.WindowText, "text"), (R.Base, "surface2"),
+                      (R.AlternateBase, "surface"), (R.Text, "text"), (R.Button, "surface2"),
+                      (R.ButtonText, "text"), (R.ToolTipBase, "surface"), (R.ToolTipText, "text"),
+                      (R.PlaceholderText, "muted"), (R.Highlight, "accent"), (R.Link, "accent"),
+                      (R.Mid, "border"), (R.Midlight, "hover"), (R.Dark, "border"), (R.Light, "surface")):
+        pal.setColor(role, QColor(p[key]))
+    pal.setColor(R.HighlightedText, QColor("white"))
+    pal.setColor(R.BrightText, QColor("white"))
+    for role in (R.WindowText, R.Text, R.ButtonText):
+        pal.setColor(G.Disabled, role, QColor(p["muted"]))
+    return pal
+
+
 def stylesheet(mode, accent):
     p = palette(mode, accent)
     return """
 QMainWindow, QWidget#root, QWidget#sidebar, QWidget#toolbar {{ background: {bg}; color: {text}; }}
+QDialog, QMessageBox, QFileDialog, QColorDialog, QInputDialog {{ background: {bg}; color: {text}; }}
+QLabel, QCheckBox, QRadioButton, QGroupBox {{ color: {text}; background: transparent; }}
+QDialog QPushButton {{ background: {surface2}; border: 1px solid {border}; padding: 6px 14px; }}
+QDialog QPushButton:hover {{ background: {hover}; }}
+QDialog QPushButton:default, QPushButton#primary {{ background: {accent}; color: white; border: 1px solid {accent}; }}
+QTreeWidget, QTreeView, QListWidget, QListView, QTextBrowser, QTextEdit, QTableView {{
+    background: {surface2}; color: {text}; border: 1px solid {border}; border-radius: 8px;
+    alternate-background-color: {surface}; selection-background-color: {accent}; selection-color: white; }}
+QHeaderView::section {{ background: {surface}; color: {muted}; border: none;
+    border-bottom: 1px solid {border}; padding: 6px 8px; }}
+QScrollArea {{ background: transparent; border: none; }}
+QScrollArea > QWidget > QWidget {{ background: transparent; }}
+QWidget#dlrow {{ background: {surface}; border-radius: 8px; }}
+QProgressBar {{ background: {surface2}; border: none; border-radius: 2px; }}
+QProgressBar::chunk {{ background: {accent}; border-radius: 2px; }}
+QTabBar::tab {{ color: {muted}; }}
+QTabBar::tab:hover {{ color: {text}; }}
+QCheckBox::indicator, QRadioButton::indicator {{ background: {surface2}; border: 1px solid {border}; border-radius: 4px; }}
+QCheckBox::indicator:checked {{ background: {accent}; border-color: {accent}; image: none; }}
+QSpinBox::up-button, QSpinBox::down-button {{ background: transparent; border: none; width: 16px; }}
 QWidget {{ color: {text}; font-size: 13px; }}
 QToolTip {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }}
 QToolButton, QPushButton {{ background: transparent; border: none; border-radius: 8px; padding: 5px 8px; color: {text}; }}
@@ -51,4 +91,5 @@ QToolBar#bookmarkbar QToolButton {{ padding: 3px 8px; font-size: 12px; }}
 QToolBar#bookmarkbar::separator {{ background: {border}; width: 1px; margin: 5px 4px; }}
 QWidget#findbar, QWidget#aibar {{ background: {surface}; border-top: 1px solid {border}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
+QListWidget#tablist {{ background: transparent; border: none; }}
 """.format(**p)
