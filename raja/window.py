@@ -796,10 +796,12 @@ class MainWindow(QMainWindow):
         self.close_tab(tab)
 
     def sleep_tab(self, tab):
+        # Catatan: recommendedState() di Qt WebEngine selalu Active untuk tab latar, jadi TIDAK dipakai
+        # sebagai syarat. Tab latar tersembunyi (tidak terlihat) aman untuk di-Discard; ini melepas RAM.
         if tab is None or tab is self.current_tab() or tab is self.split_tab or tab.view is None:
             return
         page = tab.view.page()
-        if page.lifecycleState() != LS.Discarded and page.recommendedState() != LS.Active:
+        if page.lifecycleState() != LS.Discarded:
             page.setLifecycleState(LS.Discarded)
         tab.refresh_item()
 
@@ -812,14 +814,16 @@ class MainWindow(QMainWindow):
             if tab is cur or tab is self.split_tab or tab.view is None:
                 continue
             page = tab.view.page()
-            if page.recentlyAudible() or page.recommendedState() == LS.Active:
+            if page.recentlyAudible():
                 continue
             idle = now - tab.last_active
             state = page.lifecycleState()
             if sl > 0 and idle >= sl and state != LS.Discarded:
-                page.setLifecycleState(LS.Discarded)
+                page.setLifecycleState(LS.Discarded)   # lepas RAM
+                tab.refresh_item()
             elif fz > 0 and idle >= fz and state == LS.Active:
-                page.setLifecycleState(LS.Frozen)
+                page.setLifecycleState(LS.Frozen)      # hentikan JS (hemat CPU)
+                tab.refresh_item()
 
     def _on_current_changed(self, item, prev):
         if prev is not None:

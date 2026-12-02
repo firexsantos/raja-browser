@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- **Tidur tab tidak melepas RAM.** Fitur penghemat memori praktis tidak pernah aktif karena memakai
+  `recommendedState()` Qt (yang selalu "Active" untuk tab latar) sebagai syarat. Kini tab latar yang
+  menganggur benar-benar di-*discard* — melepas ~70–85 MB per tab (contoh: 4 tab 564 MB → 304 MB).
+- **Daftar blokir diproses di thread latar** saat start-up (±190 ms untuk 125 ribu domain tidak lagi
+  menahan tampilan jendela).
+
 ## [0.9.2] - 2026-12-02
 
 ### Diperbaiki

@@ -65,7 +65,9 @@ class AdBlocker(QWebEngineUrlRequestInterceptor):
         self.blocked = {}  # host halaman -> jumlah diblokir
         self.notifier = _Notifier()
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        self._load_cache()
+        # parsing daftar besar (ratusan ribu domain) dilakukan di thread latar supaya start-up cepat;
+        # sampai selesai, interceptor memakai BUILTIN. Pemblokiran penuh aktif begitu daftar siap.
+        threading.Thread(target=self._load_cache, daemon=True).start()
         self.maybe_update()
 
     # ---------- daftar ----------
@@ -76,7 +78,7 @@ class AdBlocker(QWebEngineUrlRequestInterceptor):
                 domains |= parse_list(f.read_text("utf-8", "ignore"))
             except OSError:
                 pass
-        self.domains = domains
+        self.domains = domains   # penggantian atomik; interceptRequest aman membaca set lama lalu baru
 
     def maybe_update(self, force=False):
         days = self.config.get("adblock.update_days", 7)
