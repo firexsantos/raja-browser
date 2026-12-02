@@ -13,6 +13,10 @@ from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineScript, QWebEng
 
 from .config import DATA_DIR, USERSCRIPTS_DIR, USERSTYLES_DIR
 
+WIPE_FILE = DATA_DIR / "wipe-site-data.json"
+SITE_DATA_DIRS = ("Local Storage", "Session Storage", "IndexedDB", "Service Worker", "File System",
+                  "WebStorage", "databases", "shared_proto_db", "blob_storage")
+
 DEFAULT = "Default"
 PRIVATE = "Privat"
 AI = "__ai__"
@@ -56,6 +60,7 @@ class ProfileManager(QObject):
             storage = "default" if name == DEFAULT else ("ai" if name == AI else "c_" + _slug(name))
             p = QWebEngineProfile(storage, self)
             base = DATA_DIR / "profiles" / storage
+            self._wipe_if_scheduled(name, base / "storage")
             p.setPersistentStoragePath(str(base / "storage"))
             p.setCachePath(str(base / "cache"))
             p.setPersistentCookiesPolicy(
@@ -90,6 +95,28 @@ class ProfileManager(QObject):
             p.scripts().insert(form_script())
         self.profile_created.emit(p)
         return p
+
+    @staticmethod
+    def schedule_wipe(names):
+        try:
+            cur = set(json.loads(WIPE_FILE.read_text("utf-8")))
+        except (OSError, ValueError):
+            cur = set()
+        WIPE_FILE.write_text(json.dumps(sorted(cur | set(names))), "utf-8")
+
+    @staticmethod
+    def _wipe_if_scheduled(name, storage):
+        try:
+            names = set(json.loads(WIPE_FILE.read_text("utf-8")))
+        except (OSError, ValueError):
+            return
+        if name not in names:
+            return
+        import shutil
+        for d in SITE_DATA_DIRS:
+            shutil.rmtree(storage / d, ignore_errors=True)
+        names.discard(name)
+        WIPE_FILE.write_text(json.dumps(sorted(names)), "utf-8")
 
     def all(self):
         return dict(self._profiles)

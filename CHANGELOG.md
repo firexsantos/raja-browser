@@ -2,6 +2,25 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Split view** (`Ctrl+Shift+E`): dua tab berdampingan dengan tombol tukar dan tutup.
+- **Workspace**: kumpulan tab terpisah, bisa dibuat, diganti nama, dan dihapus; tab bisa dipindah antar-workspace.
+- **Sematkan tab** dan **cari tab** (`Ctrl+Shift+F`).
+- **Halaman riwayat** (`Ctrl+H`) yang dikelompokkan per hari. Riwayat kini menyimpan waktu kunjungan.
+- **Hapus data penjelajahan** (`Ctrl+Shift+Delete`) per rentang waktu dan per container.
+- **Simpan sebagai PDF** (`Ctrl+S`), **cetak** (`Ctrl+P`), **screenshot halaman penuh** (`Ctrl+Alt+S`).
+- **Terjemahkan halaman** lewat Google Translate atau panel AI; bahasa tujuan bisa diatur.
+- **Video mengambang** (mini player yang selalu di atas).
+- **Generator password** untuk formulir pendaftaran.
+- **DNS terenkripsi** (DNS-over-HTTPS) dengan pilihan penyedia.
+- **Sinkronisasi** bookmark, password, pengaturan, dan riwayat lewat file terenkripsi di folder cloud pilihan.
+- Menu utama ditata ulang menjadi submenu Halaman, Tab dan workspace, dan Alat.
+
+### Catatan
+- Ekstensi Chrome belum disertakan: mengaktifkan ekstensi memicu crash di Qt/PySide6 6.12.1.
+
 ## [0.4.0] - 2026-12-02
 
 ### Diubah

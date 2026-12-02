@@ -149,7 +149,8 @@ def _qwebchannel_js():
 
 FORM_JS = r"""
 (function(){
-  if (window.__rajaForms) return; window.__rajaForms = true;
+  if (window.__rajaForms || typeof qt === 'undefined' || !qt.webChannelTransport) return;
+  window.__rajaForms = true;
   function visible(e){ return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }
   function pwFields(){ return [...document.querySelectorAll('input[type=password]')].filter(visible); }
   function userFieldFor(pw){
@@ -171,6 +172,9 @@ FORM_JS = r"""
   }
   new QWebChannel(qt.webChannelTransport, function(ch){
     const raja = ch.objects.raja;
+    window.__rajaFillNew = function(pass){
+      const pws = pwFields(); pws.forEach(p => setVal(p, pass)); return pws.length;
+    };
     window.__rajaFill = function(user, pass){
       const pws = pwFields(); if (!pws.length) return false;
       const u = userFieldFor(pws[0]);
@@ -212,6 +216,27 @@ def form_script():
     sc.setWorldId(WORLD)
     sc.setRunsOnSubFrames(False)
     return sc
+
+
+def generate_password(length=20):
+    """Password acak kuat: huruf besar, kecil, angka, simbol (tanpa karakter yang mirip seperti l/1/O/0)."""
+    import secrets
+    length = max(12, min(64, int(length)))
+    lower = "abcdefghijkmnpqrstuvwxyz"
+    upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    digits = "23456789"
+    symbols = "!@#$%^&*-_=+?"
+    pool = lower + upper + digits + symbols
+    while True:
+        pw = "".join(secrets.choice(pool) for _ in range(length))
+        if (any(c in lower for c in pw) and any(c in upper for c in pw) and any(c in digits for c in pw)
+                and any(c in symbols for c in pw)):
+            return pw
+
+
+def fill_new_js(password):
+    """Isi semua kolom password yang terlihat (mis. 'password' + 'ulangi password' saat mendaftar)."""
+    return "window.__rajaFillNew && window.__rajaFillNew(%s)" % json.dumps(password)
 
 
 def fill_js(user, password):

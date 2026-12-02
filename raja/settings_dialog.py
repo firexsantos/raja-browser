@@ -49,6 +49,14 @@ class SettingsDialog(QDialog):
         self.homepage = QLineEdit(d["homepage"])
         self.homepage.setPlaceholderText("newtab atau https://…")
         f.addRow("Halaman awal", self.homepage)
+        self.translate = QComboBox()
+        self._langs = [("id", "Bahasa Indonesia"), ("en", "English"), ("ms", "Bahasa Melayu"),
+                       ("jv", "Basa Jawa"), ("su", "Basa Sunda"), ("ar", "العربية"), ("ja", "日本語"),
+                       ("ko", "한국어"), ("zh-CN", "中文"), ("fr", "Français"), ("de", "Deutsch"), ("es", "Español")]
+        for code, label in self._langs:
+            self.translate.addItem(label, code)
+        self.translate.setCurrentIndex(max(0, self.translate.findData(d.get("translate", {}).get("target", "id"))))
+        f.addRow("Terjemahkan ke", self.translate)
         self.restore = QCheckBox("Pulihkan tab dari sesi sebelumnya")
         self.restore.setChecked(d["tabs"]["restore_session"])
         f.addRow("", self.restore)
@@ -98,6 +106,15 @@ class SettingsDialog(QDialog):
         self.strip = QCheckBox("Hapus parameter pelacak dari URL (utm_, fbclid, gclid…)")
         self.strip.setChecked(d["privacy"]["strip_tracking_params"])
         f.addRow("", self.strip)
+        from .dns import PROVIDERS
+        self.dns = QComboBox()
+        for key, (label, _url) in PROVIDERS.items():
+            self.dns.addItem(label, key)
+        self.dns.setCurrentIndex(max(0, self.dns.findData(d["privacy"].get("dns", "system"))))
+        f.addRow("DNS terenkripsi (DoH)", self.dns)
+        self.dns_custom = QLineEdit(d["privacy"].get("dns_custom", ""))
+        self.dns_custom.setPlaceholderText("https://contoh.dns/dns-query  (untuk pilihan Kustom)")
+        f.addRow("", self.dns_custom)
         self.lists = QPlainTextEdit("\n".join(d["adblock"]["lists"]))
         f.addRow("Daftar blokir (URL)", self.lists)
         self.allow = QPlainTextEdit("\n".join(d["adblock"]["allowlist"]))
@@ -159,6 +176,9 @@ class SettingsDialog(QDialog):
         d["adblock"].update(enabled=self.adblock.isChecked(),
                             lists=[x.strip() for x in self.lists.toPlainText().splitlines() if x.strip()],
                             allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])
+        d.setdefault("translate", {})["target"] = self.translate.currentData()
+        d["privacy"]["dns"] = self.dns.currentData()
+        d["privacy"]["dns_custom"] = self.dns_custom.text().strip()
         d["privacy"].update(block_third_party_cookies=self.cookies.isChecked(),
                             do_not_track=self.dnt.isChecked(), strip_tracking_params=self.strip.isChecked())
         d["containers"] = _parse_kv(self.containers.toPlainText())
@@ -166,6 +186,8 @@ class SettingsDialog(QDialog):
         d["ai"]["default"] = self.ai_default.text().strip() or next(iter(d["ai"]["providers"]))
         d["ai"]["prompt_template"] = self.template.toPlainText()
         self.cfg.replace(d)
+        from .dns import apply_dns
+        apply_dns(self.cfg)
 
     def accept(self):
         self.apply()

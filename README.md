@@ -63,6 +63,17 @@ Build lokal untuk Linux: `PYTHON=.venv/bin/python bash packaging/linux/build_deb
 | Pengelola password | Keduanya | Tawaran simpan setelah login, isi otomatis (HTTPS), `Ctrl+Shift+L` pilih akun. Terenkripsi AES, kuncinya di keyring sistem |
 | Impor dari Chrome/Firefox | — | Bookmark, riwayat, password dari Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Firefox (termasuk snap/flatpak), pilih profil |
 | Command palette | VS Code / Arc | `Ctrl+K`: cari tab, bookmark, riwayat, dan semua perintah. Awalan `>` perintah, `@` tab, `*` bookmark, `#` riwayat |
+| Split view | Edge / Arc / Vivaldi | `Ctrl+Shift+E`: dua tab berdampingan, tukar posisi atau tutup dari kepala panel kanan |
+| Workspace | Arc / Opera / Edge | Kumpulan tab terpisah (mis. Kuliah, Kerja, Hiburan), pilih dari tombol di atas sidebar |
+| Sematkan & cari tab | Keduanya | Tab yang disematkan selalu di atas dan tidak tertutup tanpa sengaja. `Ctrl+Shift+F` mencari tab |
+| Riwayat | Keduanya | `Ctrl+H`: dikelompokkan per hari, bisa dicari dan dihapus |
+| Hapus data penjelajahan | Keduanya | `Ctrl+Shift+Delete`: riwayat, unduhan, cookie, cache, data situs, per rentang waktu dan per container |
+| PDF, cetak, screenshot | Keduanya | `Ctrl+S` simpan PDF, `Ctrl+P` cetak, `Ctrl+Alt+S` screenshot halaman penuh (disalin dan disimpan ke Pictures) |
+| Terjemahkan | Chrome | Halaman lewat Google Translate, atau teks/halaman lewat panel AI |
+| Video mengambang | Keduanya | Mini player yang selalu di atas dan melanjutkan dari detik yang sama |
+| Generator password | Keduanya | Password kuat diisi ke formulir pendaftaran dan ditawarkan untuk disimpan |
+| DNS terenkripsi | Keduanya | DNS-over-HTTPS: Cloudflare, Google, Quad9, AdGuard, atau kustom |
+| Sinkronisasi | Keduanya | Bookmark, password, pengaturan, dan riwayat lewat file terenkripsi di folder Google Drive/Dropbox/Syncthing Anda |
 | Userscript & userstyle | Greasemonkey / Stylus | Taruh `.js` / `.css` di `~/.config/raja-browser/userscripts` atau `userstyles` (lihat `examples/`) |
 | Pemantau RAM | — | Status bar menampilkan RAM sebenarnya (PSS) & jumlah tab yang tidur |
 
@@ -116,6 +127,13 @@ raja/icons.py        ikon SVG yang mengikuti warna tema
 ```
 
 ## Catatan
+
+- **Ekstensi Chrome belum tersedia.** Qt WebEngine 6.12 bisa memuat ekstensi, tetapi
+  mengaktifkannya membuat aplikasi crash (bug di Qt/PySide6 6.12.1). Fitur ini akan ditambahkan
+  setelah versi PySide6 berikutnya memperbaikinya. Sementara itu, userscript dan userstyle bisa
+  dipakai untuk banyak kebutuhan yang sama.
+- **Video mengambang** memakai jendela kecil sendiri karena Picture-in-Picture bawaan Chromium
+  belum didukung Qt WebEngine. Di Wayland, sebagian desktop mengabaikan permintaan "selalu di atas".
 
 - Login Google di dalam panel AI kadang diblokir Google untuk browser tertanam. Kalau itu terjadi,
   pakai login email atau Apple.

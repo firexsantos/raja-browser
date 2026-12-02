@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QListWidget, QListWidgetItem, 
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
-from . import icons
+from . import capture, icons
+from .pip import open_mini_player
 from . import profiles as P
 
 ROLE_TAB = Qt.ItemDataRole.UserRole + 1
@@ -30,6 +31,9 @@ class Tab(QObject):
         self.item = None
         self.last_active = time.monotonic()
         self.progress = 100
+        self.pinned = False
+        self.workspace = None
+        self.has_password_form = False
 
     @property
     def private(self):
@@ -111,8 +115,16 @@ class BrowserView(QWebEngineView):
             menu.insertAction(first, a)
         if extra and first:
             menu.insertSeparator(first)
+        if sel:
+            menu.addAction("🌐 Terjemahkan teks terpilih (AI)", lambda: b.translate_page(text=sel))
+        if self.tab.has_password_form:
+            menu.addAction("🎲 Buat password kuat", b.generate_password)
         menu.addSeparator()
         menu.addAction("🤖 Kirim halaman ke AI", lambda: b.ai_send_page(self.tab))
+        menu.addAction("🌐 Terjemahkan halaman", lambda: b.translate_page(self.tab))
+        menu.addAction("◫ Buka tab lain berdampingan", b.toggle_split)
+        menu.addAction("▶ Video mengambang", lambda: open_mini_player(b, self.tab))
+        menu.addAction("📸 Screenshot halaman penuh", lambda: capture.screenshot_full(b, self.tab))
         menu.addAction("📖 Reader mode", lambda: b.open_reader(self.tab))
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.popup(event.globalPos())
@@ -180,8 +192,13 @@ class TabDelegate(QStyledItemDelegate):
             badges.append("pause")
         if tab.private:
             badges.append("mask")
+        if tab is getattr(self.browser, "split_tab", None):
+            badges.append("columns")
+        if tab.pinned:
+            badges.append("pin")
 
-        right = r.right() - (30 if (hovered or selected) else 8)
+        show_close = (hovered or selected) and not tab.pinned
+        right = r.right() - (30 if show_close else 8)
         for name in reversed(badges):
             pm = icons.pixmap(name, pal["muted"], 14)
             right -= 16
@@ -198,7 +215,7 @@ class TabDelegate(QStyledItemDelegate):
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter,
                          painter.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, text_rect.width()))
 
-        if hovered or selected:
+        if show_close:
             cr = self.close_rect(r)
             painter.setPen(QPen(QColor(pal["muted"]), 1.6))
             m = 6
@@ -244,6 +261,19 @@ class TabList(QListWidget):
             self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.doItemsLayout()
 
+    def visible_tabs(self):
+        return [self.item(i).data(ROLE_TAB) for i in range(self.count()) if not self.isRowHidden(i)]
+
+    def apply_filter(self, workspace, query=""):
+        """Tampilkan hanya tab di workspace aktif (dan cocok dengan pencarian, jika ada)."""
+        q = (query or "").lower().strip()
+        for i in range(self.count()):
+            t = self.item(i).data(ROLE_TAB)
+            show = (t.workspace or workspace) == workspace
+            if show and q:
+                show = q in (t.title or "").lower() or q in t.current_url().toString().lower()
+            self.setRowHidden(i, not show)
+
     def tabs(self):
         return [self.item(i).data(ROLE_TAB) for i in range(self.count())]
 
@@ -263,10 +293,10 @@ class TabList(QListWidget):
         item = self.itemAt(e.position().toPoint())
         if item is not None:
             tab = item.data(ROLE_TAB)
-            if e.button() == Qt.MouseButton.MiddleButton:
+            if e.button() == Qt.MouseButton.MiddleButton and not tab.pinned:
                 self.browser.close_tab(tab)
                 return
-            if e.button() == Qt.MouseButton.LeftButton:
+            if e.button() == Qt.MouseButton.LeftButton and not tab.pinned:
                 r = self.visualItemRect(item).adjusted(4, 2, -4, -2)
                 if self.delegate.close_rect(r).contains(e.position().toPoint()):
                     self.browser.close_tab(tab)
@@ -288,6 +318,12 @@ class TabList(QListWidget):
             m.addAction("Tab privat", lambda: b.new_tab(container=P.PRIVATE))
         else:
             tab = item.data(ROLE_TAB)
+            m.addAction("Lepas sematan" if tab.pinned else "📌 Sematkan tab", lambda: b.toggle_pin(tab))
+            if tab is getattr(b, "split_tab", None):
+                m.addAction("Tutup split view", b.close_split)
+            elif tab is not b.current_tab():
+                m.addAction("◫ Buka berdampingan (split view)", lambda: b.open_split(tab))
+            m.addSeparator()
             m.addAction("Muat ulang", lambda: tab.ensure_view().reload())
             m.addAction("Duplikat", lambda: b.new_tab(QUrl(tab.current_url()), container=tab.container,
                                                       after=tab))
@@ -297,12 +333,19 @@ class TabList(QListWidget):
                             lambda: page.setAudioMuted(not page.isAudioMuted()))
                 if tab is not b.current_tab() and tab.state() != "sleep":
                     m.addAction("💤 Tidurkan sekarang", lambda: b.sleep_tab(tab))
+            ws = m.addMenu("Pindah ke workspace")
+            for name in b.workspaces():
+                if name != (tab.workspace or b.current_workspace()):
+                    ws.addAction(name, lambda n=name: b.move_to_workspace(tab, n))
+            ws.addSeparator()
+            ws.addAction("Workspace baru…", lambda: b.new_workspace(move_tab=tab))
             sub = m.addMenu("Pindah ke container")
             for name in b.profiles.names():
                 if name != tab.container:
                     sub.addAction(name, lambda n=name: b.move_to_container(tab, n))
             m.addSeparator()
             m.addAction("Tidurkan tab lain", lambda: [b.sleep_tab(t) for t in self.tabs() if t is not tab])
-            m.addAction("Tutup tab lain", lambda: [b.close_tab(t) for t in self.tabs() if t is not tab])
+            m.addAction("Tutup tab lain", lambda: [b.close_tab(t) for t in self.visible_tabs()
+                                                   if t is not tab and not t.pinned])
             m.addAction("Tutup", lambda: b.close_tab(tab))
         m.exec(self.mapToGlobal(pos))

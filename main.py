@@ -43,6 +43,8 @@ def main():
     from raja.window import MainWindow
 
     config = Config()
+    from raja.dns import apply_dns
+    apply_dns(config)
     adblocker = AdBlocker(config)
     profiles = ProfileManager(config, adblocker)
     win = MainWindow(config, adblocker, profiles)

@@ -149,7 +149,7 @@ class CommandPalette(QDialog):
                    lambda t=t: b.tablist.setCurrentItem(t.item) if t.item else None, "")
         for bm in b.bookmarks.items:
             yield ("bookmark", bm["title"], bm["url"], lambda u=bm["url"]: b.navigate(QUrl(u)), "")
-        for url, title in b.history[:3000]:
+        for url, title, *_ in b.history[:3000]:
             yield ("history", title or url, url, lambda u=url: b.navigate(QUrl(u)), "")
 
     def refresh(self, text):

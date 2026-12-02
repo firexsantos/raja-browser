@@ -78,6 +78,11 @@ QToolButton#lock:hover, QToolButton#inbox:hover {{ background: {hover}; }}
 QLabel#containertag {{ color: white; border-radius: 9px; padding: 1px 9px; margin: 0 4px;
     font-size: 11px; font-weight: 600; }}
 QWidget#contentwrap {{ background: {bg}; }}
+QPushButton#workspace {{ text-align: left; padding: 6px 8px; border-radius: 8px; color: {text};
+    background: {surface2}; border: 1px solid {border}; font-weight: 600; }}
+QPushButton#workspace::menu-indicator {{ subcontrol-position: right center; right: 8px; }}
+QLineEdit#tabsearch {{ border-radius: 8px; padding: 4px 8px; font-size: 12px; }}
+QWidget#splitpane {{ border-left: 1px solid {border}; }}
 QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 10px; }}
 QToolButton#newtab, QPushButton#newtab {{ padding: 7px 10px; border-radius: 8px; color: {muted};
     background: transparent; border: none; text-align: left; }}

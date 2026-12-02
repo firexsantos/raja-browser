@@ -6,7 +6,8 @@ import time
 
 from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QHBoxLayout, QInputDialog, QLabel,
+                               QPushButton,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 from PySide6.QtWebEngineCore import QWebEnginePage
@@ -27,6 +28,11 @@ from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
 from .tabs import LS, Tab, TabList
 from .urlbar import Omnibox
+from . import capture
+from .history_dialog import ClearDataDialog, HistoryDialog
+from .passwords import generate_password
+from .pip import open_mini_player
+from .sync import SyncDialog, SyncManager
 from .theme import palette, qpalette, stylesheet
 
 NEWTAB_FILE = DATA_DIR / "newtab.html"
@@ -86,6 +92,7 @@ class MainWindow(QMainWindow):
         self.adblocker = adblocker
         self.profiles = profiles
         self.closed_stack = []
+        self.split_tab = None
         self._shortcuts = []
         self._page_fullscreen = False
         self._inspecting = False
@@ -107,6 +114,10 @@ class MainWindow(QMainWindow):
             self._hook_profile(p)
         config.changed.connect(self.apply_config)
         self._setup_updater()
+        self.sync = SyncManager(self)
+        self.sync.status.connect(lambda m: self.flash(m, 6000))
+        if self.sync.enabled():
+            QTimer.singleShot(5000, self.sync.sync_async)
         self.bookmarks.changed.connect(lambda: (self.update_urlbar(), self._refresh_completer()))
         self.downloads.changed.connect(self._update_dl_button)
         self._refresh_completer()
@@ -159,7 +170,7 @@ class MainWindow(QMainWindow):
         self.omnibox.lock.clicked.connect(self.site_info)
         self.urlbar.setPlaceholderText("Cari atau ketik alamat")
         self.urlbar.returnPressed.connect(lambda: self.navigate(self.urlbar.text()))
-        self._hist_model = QStringListModel([u for u, _ in self.history])
+        self._hist_model = QStringListModel([h[0] for h in self.history])
         comp = QCompleter(self._hist_model, self)
         comp.setFilterMode(Qt.MatchFlag.MatchContains)
         comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -256,6 +267,16 @@ class MainWindow(QMainWindow):
         self.btn_container.setMenu(self.container_menu)
         self.tablist = TabList(self)
         self.tablist.currentItemChanged.connect(self._on_current_changed)
+        self.btn_workspace = QPushButton(objectName="workspace", flat=True)
+        self.btn_workspace.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.workspace_menu = QMenu(self)
+        self.workspace_menu.aboutToShow.connect(self._fill_workspace_menu)
+        self.btn_workspace.setMenu(self.workspace_menu)
+        self.side_layout.addWidget(self.btn_workspace)
+        self.tab_search = QLineEdit(objectName="tabsearch", placeholderText="Cari tab…", clearButtonEnabled=True)
+        self.tab_search.textChanged.connect(lambda _t: self.apply_tab_filter())
+        self.tab_search.returnPressed.connect(self._tab_search_enter)
+        self.side_layout.addWidget(self.tab_search)
         newrow = QHBoxLayout()
         newrow.setSpacing(2)
         newrow.addWidget(self.btn_newtab, 1)
@@ -274,7 +295,28 @@ class MainWindow(QMainWindow):
         cl.setSpacing(0)
         self.stack = QStackedWidget()
         cl.addWidget(self.loadbar)
-        cl.addWidget(self.stack, 1)
+        self.content_split = QSplitter(Qt.Orientation.Horizontal)
+        self.content_split.setChildrenCollapsible(False)
+        self.content_split.addWidget(self.stack)
+        self.split_pane = QWidget(objectName="splitpane")
+        sp = QVBoxLayout(self.split_pane)
+        sp.setContentsMargins(0, 0, 0, 0)
+        sp.setSpacing(0)
+        head = QWidget(objectName="findbar")
+        hh = QHBoxLayout(head)
+        hh.setContentsMargins(8, 2, 4, 2)
+        self.split_title = QLabel()
+        hh.addWidget(self.split_title, 1)
+        for text, tip, slot in (("⇄", "Tukar posisi", self.swap_split), ("✕", "Tutup split view", self.close_split)):
+            b = QToolButton(text=text, toolTip=tip)
+            b.clicked.connect(slot)
+            hh.addWidget(b)
+        sp.addWidget(head)
+        self.split_holder = QStackedWidget()
+        sp.addWidget(self.split_holder, 1)
+        self.content_split.addWidget(self.split_pane)
+        self.split_pane.hide()
+        cl.addWidget(self.content_split, 1)
         cl.addWidget(self._build_findbar())
         cv.addWidget(self.card)
 
@@ -322,31 +364,64 @@ class MainWindow(QMainWindow):
         add("new_private_tab", "🕶 Tab privat", lambda: self.new_tab(container=P.PRIVATE))
         add("reopen_tab", "Buka lagi tab yang ditutup", self.reopen_tab)
         m.addSeparator()
-        add("find", "Cari di halaman", self.show_find)
-        zoom = m.addMenu("Zoom")
-        zoom.addAction("Perbesar", lambda: self.zoom(0.1))
-        zoom.addAction("Perkecil", lambda: self.zoom(-0.1))
-        zoom.addAction("Reset", lambda: self.zoom(0))
-        add("reader", "📖 Reader mode", lambda: self.open_reader())
+        add("split_view", "◫ Split view", self.toggle_split)
         add("ai_panel", "✨ Panel AI", lambda: self.toggle_ai())
-        add("ai_send_page", "🤖 Kirim halaman ke AI", lambda: self.ai_send_page())
-        add("devtools", "🛠 DevTools", self.toggle_devtools)
-        add("fullscreen", "Layar penuh", self.toggle_fullscreen)
         m.addSeparator()
-        m.addAction("Tidurkan semua tab latar", lambda: [self.sleep_tab(t) for t in self.tablist.tabs()])
-        m.addAction("Perbarui daftar blokir", lambda: (self.adblocker.maybe_update(force=True),
-                                                       self.flash("Mengunduh daftar blokir…")))
-        m.addAction("Folder userscript", lambda: self.new_tab(QUrl.fromLocalFile(str(USERSCRIPTS_DIR.parent))))
+
+        def sub(title, entries):
+            sm = m.addMenu(title)
+            for key, text, slot in entries:
+                if key == "-":
+                    sm.addSeparator()
+                    continue
+                a = sm.addAction(text, slot)
+                if key:
+                    self._menu_actions[key] = a
+            return sm
+
+        sub("Halaman", [
+            ("find", "Cari di halaman", self.show_find),
+            ("reader", "📖 Reader mode", lambda: self.open_reader()),
+            ("translate", "🌐 Terjemahkan halaman", lambda: self.translate_page()),
+            ("mini_player", "▶ Video mengambang (mini player)", lambda: open_mini_player(self, self.current_tab())),
+            ("-", "", None),
+            ("save_pdf", "📄 Simpan sebagai PDF…", lambda: capture.save_pdf(self, self.current_tab())),
+            ("print", "🖨 Cetak…", lambda: capture.print_page(self, self.current_tab())),
+            ("screenshot", "📸 Screenshot halaman penuh", lambda: capture.screenshot_full(self, self.current_tab())),
+            ("", "📸 Screenshot area terlihat", lambda: capture.screenshot_visible(self, self.current_tab())),
+            ("-", "", None),
+            ("zoom_in", "Perbesar", lambda: self.zoom(0.1)),
+            ("zoom_out", "Perkecil", lambda: self.zoom(-0.1)),
+            ("zoom_reset", "Reset zoom", lambda: self.zoom(0)),
+            ("fullscreen", "Layar penuh", self.toggle_fullscreen),
+        ])
+        sub("Tab dan workspace", [
+            ("pin_tab", "📌 Sematkan / lepas tab ini", lambda: self.toggle_pin(self.current_tab())),
+            ("tab_search", "Cari tab", self.focus_tab_search),
+            ("new_workspace", "Workspace baru…", self.new_workspace),
+            ("", "Tidurkan semua tab latar", lambda: [self.sleep_tab(t) for t in self.tablist.tabs()]),
+        ])
+        sub("Alat", [
+            ("history", "🕘 Riwayat", self.open_history),
+            ("downloads", "⬇ Unduhan", self.open_downloads),
+            ("bookmarks", "★ Pengelola bookmark", self.open_bookmarks),
+            ("bookmark_page", "Bookmark halaman ini", self.bookmark_page),
+            ("bookmarks_bar", "Tampilkan/sembunyikan bilah bookmark", self.toggle_bookmarks_bar),
+            ("-", "", None),
+            ("passwords", "🔑 Password", self.open_passwords),
+            ("generate_password", "Buat password kuat", self.generate_password),
+            ("sync", "☁ Sinkronisasi", self.open_sync),
+            ("import", "Impor dari Chrome/Firefox…", self.open_import),
+            ("clear_data", "🧹 Hapus data penjelajahan…", self.open_clear_data),
+            ("-", "", None),
+            ("devtools", "🛠 DevTools", self.toggle_devtools),
+            ("ai_send_page", "🤖 Kirim halaman ke AI", lambda: self.ai_send_page()),
+            ("", "Perbarui daftar blokir", lambda: (self.adblocker.maybe_update(force=True),
+                                                   self.flash("Mengunduh daftar blokir…"))),
+            ("", "Folder userscript", lambda: self.new_tab(QUrl.fromLocalFile(str(USERSCRIPTS_DIR.parent)))),
+        ])
         m.addSeparator()
         add("command_palette", "Command palette", self.open_palette)
-        bm = m.addMenu("Bookmark")
-        self._menu_actions["bookmark_page"] = bm.addAction("Bookmark halaman ini", self.bookmark_page)
-        self._menu_actions["bookmarks"] = bm.addAction("Pengelola bookmark", self.open_bookmarks)
-        self._menu_actions["bookmarks_bar"] = bm.addAction("Tampilkan/sembunyikan bilah bookmark",
-                                                           self.toggle_bookmarks_bar)
-        add("downloads", "Unduhan", self.open_downloads)
-        add("passwords", "Password", self.open_passwords)
-        add("import", "Impor dari Chrome/Firefox…", self.open_import)
         add("settings", "⚙ Pengaturan", self.open_settings)
         add("about", f"Tentang dan update (v{__version__})", self.open_about)
         m.addSeparator()
@@ -413,6 +488,8 @@ class MainWindow(QMainWindow):
                 a.setIconVisibleInMenu(False)
 
         self.ai_panel.refresh_providers()
+        self.tab_search.setVisible(vertical)
+        self.apply_tab_filter()
         self.bookmark_bar.setVisible(bool(cfg.get("bookmarks.show_bar", True)))
         self.bookmark_bar.rebuild()
         self.ai_dock.setMinimumWidth(320)
@@ -461,7 +538,14 @@ class MainWindow(QMainWindow):
         "zoom_reset": "Reset zoom", "devtools": "DevTools", "reader": "Reader mode",
         "ai_panel": "Panel AI", "ai_send_page": "Kirim halaman ke AI", "fullscreen": "Layar penuh",
         "settings": "Pengaturan", "toggle_sidebar": "Sembunyikan/tampilkan sidebar tab",
-        "home": "Beranda", "site_info": "Info situs & izin",
+        "home": "Beranda", "site_info": "Info situs & izin", "history": "Riwayat",
+        "clear_data": "Hapus data penjelajahan", "save_pdf": "Simpan sebagai PDF", "print": "Cetak",
+        "screenshot": "Screenshot halaman penuh", "screenshot_visible": "Screenshot area terlihat",
+        "translate": "Terjemahkan halaman (Google)", "translate_ai": "Terjemahkan dengan AI",
+        "mini_player": "Video mengambang (mini player)", "split_view": "Split view (berdampingan)",
+        "pin_tab": "Sematkan / lepas tab", "tab_search": "Cari tab", "new_workspace": "Workspace baru",
+        "next_workspace": "Workspace berikutnya", "generate_password": "Buat password kuat",
+        "sync": "Sinkronisasi", "sync_now": "Sinkronkan sekarang",
         "command_palette": "Command palette", "bookmark_page": "Bookmark halaman ini",
         "bookmarks_bar": "Tampilkan/sembunyikan bilah bookmark", "bookmarks": "Pengelola bookmark",
         "downloads": "Unduhan", "autofill": "Isi password tersimpan", "passwords": "Pengelola password",
@@ -496,6 +580,23 @@ class MainWindow(QMainWindow):
             "settings": self.open_settings,
             "toggle_sidebar": self.toggle_sidebar,
             "home": lambda: self.navigate(self.home_url()),
+            "history": self.open_history,
+            "clear_data": self.open_clear_data,
+            "save_pdf": lambda: capture.save_pdf(self, self.current_tab()),
+            "print": lambda: capture.print_page(self, self.current_tab()),
+            "screenshot": lambda: capture.screenshot_full(self, self.current_tab()),
+            "screenshot_visible": lambda: capture.screenshot_visible(self, self.current_tab()),
+            "translate": lambda: self.translate_page(),
+            "translate_ai": lambda: self.translate_page(ai=True),
+            "mini_player": lambda: open_mini_player(self, self.current_tab()),
+            "split_view": self.toggle_split,
+            "pin_tab": lambda: self.toggle_pin(self.current_tab()),
+            "tab_search": self.focus_tab_search,
+            "new_workspace": self.new_workspace,
+            "next_workspace": lambda: self.cycle_workspace(1),
+            "generate_password": self.generate_password,
+            "sync": self.open_sync,
+            "sync_now": lambda: self.sync.sync_async() if self.sync.enabled() else self.open_sync(),
             "site_info": self.site_info,
             "command_palette": self.open_palette,
             "bookmark_page": self.bookmark_page,
@@ -538,16 +639,18 @@ class MainWindow(QMainWindow):
         return item.data(Qt.ItemDataRole.UserRole + 1) if item else None
 
     def new_tab(self, url=None, container=None, background=False, after=None, html=None,
-                title=None, lazy=False, blank=False):
+                title=None, lazy=False, blank=False, workspace=None):
         if isinstance(url, str):
             url = QUrl.fromUserInput(url)
         if url is None and not blank and html is None:
             url = self.home_url()
         tab = Tab(self, container, url, html, title)
+        tab.workspace = workspace or self.current_workspace()
         row = None
         if after is not None and after.item is not None:
             row = self.tablist.row(after.item) + 1
         self.tablist.add(tab, row)
+        self.apply_tab_filter()
         if not lazy:
             tab.ensure_view()
         if not background:
@@ -589,11 +692,17 @@ class MainWindow(QMainWindow):
             if not url.isEmpty():
                 self.closed_stack.append((QUrl(url), tab.container, tab.title))
                 self.closed_stack = self.closed_stack[-30:]
-        row = self.tablist.row(tab.item)
+        if tab is self.split_tab:
+            self.close_split()
         was_current = tab is self.current_tab()
-        if was_current and self.tablist.count() > 1:
-            nxt = row + 1 if row + 1 < self.tablist.count() else row - 1
-            self.tablist.setCurrentRow(nxt)
+        if was_current and self.split_tab is not None:
+            self.close_split()
+        if was_current:
+            vis = self.tablist.visible_tabs()
+            i = vis.index(tab) if tab in vis else -1
+            others = vis[i + 1:] + list(reversed(vis[:i])) if i >= 0 else []
+            if others:
+                self.tablist.setCurrentItem(others[0].item)
         self.tablist.takeItem(self.tablist.row(tab.item))
         tab.item = None
         if tab.view is not None:
@@ -603,8 +712,11 @@ class MainWindow(QMainWindow):
             tab.view.deleteLater()
             tab.view = None
         tab.deleteLater()
-        if self.tablist.count() == 0:
-            self.new_tab()
+        if not self.tablist.visible_tabs():
+            if self.tab_search.text():
+                self.tab_search.clear()
+            if not self.tablist.visible_tabs():
+                self.new_tab()
         self.update_stats()
 
     def reopen_tab(self):
@@ -613,21 +725,23 @@ class MainWindow(QMainWindow):
             self.new_tab(url, container=container, title=title)
 
     def select_index(self, i):
-        n = self.tablist.count()
-        if n:
-            self.tablist.setCurrentRow(n - 1 if i == 8 else min(i, n - 1))
+        vis = self.tablist.visible_tabs()
+        if vis:
+            self.tablist.setCurrentItem(vis[-1 if i == 8 else min(i, len(vis) - 1)].item)
 
     def cycle_tab(self, d):
-        n = self.tablist.count()
-        if n:
-            self.tablist.setCurrentRow((self.tablist.currentRow() + d) % n)
+        vis = self.tablist.visible_tabs()
+        if vis:
+            cur = self.current_tab()
+            i = vis.index(cur) if cur in vis else 0
+            self.tablist.setCurrentItem(vis[(i + d) % len(vis)].item)
 
     def move_to_container(self, tab, name):
         self.new_tab(QUrl(tab.current_url()), container=name, after=tab)
         self.close_tab(tab)
 
     def sleep_tab(self, tab):
-        if tab is None or tab is self.current_tab() or tab.view is None:
+        if tab is None or tab is self.current_tab() or tab is self.split_tab or tab.view is None:
             return
         page = tab.view.page()
         if page.lifecycleState() != LS.Discarded and page.recommendedState() != LS.Active:
@@ -640,7 +754,7 @@ class MainWindow(QMainWindow):
         fz = self.config.get("tabs.freeze_after_minutes", 3) * 60
         sl = self.config.get("tabs.sleep_after_minutes", 15) * 60
         for tab in self.tablist.tabs():
-            if tab is cur or tab.view is None:
+            if tab is cur or tab is self.split_tab or tab.view is None:
                 continue
             page = tab.view.page()
             if page.recentlyAudible() or page.recommendedState() == LS.Active:
@@ -660,6 +774,16 @@ class MainWindow(QMainWindow):
         if item is None:
             return
         tab = item.data(Qt.ItemDataRole.UserRole + 1)
+        if (tab.workspace or self.current_workspace()) != self.current_workspace():
+            self.config.data.setdefault("workspaces", {})["current"] = tab.workspace  # ikut pindah workspace
+            self.config.save()
+            self.apply_tab_filter()
+        if tab is self.split_tab:
+            # tab di panel kanan dipilih: tukar posisi dengan tab sebelumnya
+            prev_tab = prev.data(Qt.ItemDataRole.UserRole + 1) if prev is not None else None
+            self.close_split()
+            if prev_tab is not None and prev_tab.item is not None:
+                QTimer.singleShot(0, lambda: self.open_split(prev_tab))
         view = tab.ensure_view()
         self.stack.setCurrentWidget(view)
         if view.page().lifecycleState() != LS.Active:
@@ -680,6 +804,8 @@ class MainWindow(QMainWindow):
     def _on_title(self, tab, title):
         tab.title = title
         tab.refresh_item()
+        if tab is self.split_tab:
+            self.split_title.setText(title)
         if tab is self.current_tab():
             self.setWindowTitle(f"{title or 'Tab Baru'} — {APP_NAME}")
 
@@ -731,8 +857,7 @@ class MainWindow(QMainWindow):
                                          else self.palette_colors["text"],
                                          fill=self.palette_colors["accent"] if marked else "none"))
         self.btn_star.setToolTip("Edit bookmark (Ctrl+D)" if marked else "Bookmark halaman ini (Ctrl+D)")
-        self.btn_key.setVisible(getattr(tab, "has_password_form", False)
-                                and self._safe_has_pw(tab.current_url().host()))
+        self.btn_key.setVisible(tab.has_password_form)
         url = tab.current_url()
         if not self.urlbar.hasFocus() or not self.urlbar.isModified():
             text = "" if url == self.newtab_url() else url.toDisplayString()
@@ -750,6 +875,257 @@ class MainWindow(QMainWindow):
             self.btn_back.setEnabled(h.canGoBack())
             self.btn_fwd.setEnabled(h.canGoForward())
         self._update_shield()
+
+    # =========================================================== workspace
+    def workspaces(self):
+        ws = [w for w in self.config.get("workspaces.list", ["Umum"]) if w] or ["Umum"]
+        return ws
+
+    def current_workspace(self):
+        cur = self.config.get("workspaces.current")
+        return cur if cur in self.workspaces() else self.workspaces()[0]
+
+    def apply_tab_filter(self):
+        if not hasattr(self, "tab_search"):
+            return
+        self.tablist.apply_filter(self.current_workspace(), self.tab_search.text())
+        self._update_workspace_ui()
+
+    def _update_workspace_ui(self):
+        ws = self.workspaces()
+        cur = self.current_workspace()
+        n = sum(1 for t in self.tablist.tabs() if (t.workspace or cur) == cur)
+        self.btn_workspace.setText(f"  {cur}  ·  {n} tab")
+        self.btn_workspace.setIcon(icons.icon("grid", self.palette_colors["muted"], 16))
+        self.btn_workspace.setVisible(len(ws) > 1 or bool(self.config.get("workspaces.always_show")))
+
+    def _fill_workspace_menu(self):
+        m = self.workspace_menu
+        m.clear()
+        cur = self.current_workspace()
+        for name in self.workspaces():
+            a = m.addAction(name, lambda n=name: self.switch_workspace(n))
+            a.setCheckable(True)
+            a.setChecked(name == cur)
+        m.addSeparator()
+        m.addAction("Workspace baru…", self.new_workspace)
+        m.addAction(f"Ganti nama “{cur}”…", self.rename_workspace)
+        if len(self.workspaces()) > 1:
+            m.addAction(f"Hapus “{cur}” (tab pindah ke workspace lain)", self.delete_workspace)
+
+    def switch_workspace(self, name):
+        if name == self.current_workspace():
+            return
+        if self.split_tab is not None:
+            self.close_split()
+        self.config.set("workspaces.current", name)
+        self.tab_search.clear()
+        self.apply_tab_filter()
+        vis = self.tablist.visible_tabs()
+        if vis:
+            self.tablist.setCurrentItem(max(vis, key=lambda t: t.last_active).item)
+        else:
+            self.new_tab()
+        self.flash(f"Workspace: {name}")
+
+    def cycle_workspace(self, d):
+        ws = self.workspaces()
+        i = ws.index(self.current_workspace())
+        self.switch_workspace(ws[(i + d) % len(ws)])
+
+    def new_workspace(self, move_tab=None):
+        name, ok = QInputDialog.getText(self, "Workspace baru", "Nama workspace (mis. Kuliah, Kerja, Hiburan):")
+        name = name.strip()
+        if not ok or not name:
+            return
+        ws = self.workspaces()
+        if name not in ws:
+            self.config.set("workspaces.list", ws + [name])
+        if move_tab is not None:
+            self.move_to_workspace(move_tab, name)
+        else:
+            self.switch_workspace(name)
+
+    def rename_workspace(self):
+        cur = self.current_workspace()
+        name, ok = QInputDialog.getText(self, "Ganti nama workspace", "Nama baru:", text=cur)
+        name = name.strip()
+        if not ok or not name or name == cur or name in self.workspaces():
+            return
+        for t in self.tablist.tabs():
+            if t.workspace == cur:
+                t.workspace = name
+        self.config.data.setdefault("workspaces", {})
+        self.config.data["workspaces"]["list"] = [name if w == cur else w for w in self.workspaces()]
+        self.config.data["workspaces"]["current"] = name
+        self.config.save()
+        self.config.changed.emit()
+
+    def delete_workspace(self):
+        cur = self.current_workspace()
+        rest = [w for w in self.workspaces() if w != cur]
+        if not rest:
+            return
+        for t in self.tablist.tabs():
+            if (t.workspace or cur) == cur:
+                t.workspace = rest[0]
+        self.config.data.setdefault("workspaces", {})
+        self.config.data["workspaces"]["list"] = rest
+        self.config.data["workspaces"]["current"] = rest[0]
+        self.config.save()
+        self.config.changed.emit()
+        self.apply_tab_filter()
+
+    def move_to_workspace(self, tab, name):
+        if tab is self.split_tab:
+            self.close_split()
+        was_current = tab is self.current_tab()
+        tab.workspace = name
+        self.apply_tab_filter()
+        if was_current:
+            vis = self.tablist.visible_tabs()
+            if vis:
+                self.tablist.setCurrentItem(vis[0].item)
+            else:
+                self.new_tab()
+        self.flash(f"Tab dipindah ke workspace “{name}”")
+
+    # =========================================================== cari & sematkan tab
+    def focus_tab_search(self):
+        if not self.sidebar.isVisible():
+            self.sidebar.show()
+        self.tab_search.show()
+        self.tab_search.setFocus()
+        self.tab_search.selectAll()
+
+    def _tab_search_enter(self):
+        vis = self.tablist.visible_tabs()
+        if vis:
+            self.tablist.setCurrentItem(vis[0].item)
+            self.tab_search.clear()
+
+    def toggle_pin(self, tab):
+        if tab is None or tab.item is None:
+            return
+        tab.pinned = not tab.pinned
+        cur = self.current_tab()
+        row = self.tablist.row(tab.item)
+        item = self.tablist.takeItem(row)
+        n_pinned = sum(1 for t in self.tablist.tabs() if t.pinned)
+        target = n_pinned if tab.pinned else n_pinned  # sematan di atas, lepas -> tepat di bawah sematan
+        self.tablist.insertItem(target, item)
+        self.apply_tab_filter()
+        if cur is not None and cur.item is not None:
+            self.tablist.setCurrentItem(cur.item)
+        tab.refresh_item()
+
+    # =========================================================== split view
+    def toggle_split(self):
+        if self.split_tab is not None:
+            self.close_split()
+            return
+        cur = self.current_tab()
+        vis = [t for t in self.tablist.visible_tabs() if t is not cur]
+        if vis:
+            self.open_split(max(vis, key=lambda t: t.last_active))
+        else:
+            other = self.new_tab(background=True)
+            self.open_split(other)
+
+    def open_split(self, tab):
+        if tab is None or tab.item is None or tab is self.current_tab():
+            return
+        if self.split_tab is not None:
+            self.close_split()
+        view = tab.ensure_view()
+        self.stack.removeWidget(view)
+        self.split_holder.addWidget(view)
+        self.split_holder.setCurrentWidget(view)
+        if view.page().lifecycleState() != LS.Active:
+            view.page().setLifecycleState(LS.Active)
+        self.split_tab = tab
+        self.split_title.setText(tab.title or tab.current_url().toDisplayString())
+        self.split_pane.show()
+        w = self.content_split.width()
+        self.content_split.setSizes([w // 2, w - w // 2])
+        tab.refresh_item()
+
+    def close_split(self):
+        tab = self.split_tab
+        if tab is None:
+            return
+        self.split_tab = None
+        if tab.view is not None:
+            self.split_holder.removeWidget(tab.view)
+            self.stack.addWidget(tab.view)
+            cur = self.current_tab()
+            if cur is not None and cur.view is not None:
+                self.stack.setCurrentWidget(cur.view)
+        self.split_pane.hide()
+        tab.refresh_item()
+
+    def swap_split(self):
+        other, cur = self.split_tab, self.current_tab()
+        if other is None or cur is None:
+            return
+        self.close_split()
+        self.tablist.setCurrentItem(other.item)
+        self.open_split(cur)
+
+    # =========================================================== terjemahan, password, dialog
+    def translate_page(self, tab=None, ai=False, text=None):
+        tab = tab or self.current_tab()
+        lang = self.config.get("translate.target", "id")
+        names = {"id": "Bahasa Indonesia", "en": "Bahasa Inggris", "ms": "Bahasa Melayu", "ar": "Bahasa Arab",
+                 "ja": "Bahasa Jepang", "zh-CN": "Bahasa Mandarin", "ko": "Bahasa Korea", "jv": "Bahasa Jawa",
+                 "su": "Bahasa Sunda", "fr": "Bahasa Prancis", "de": "Bahasa Jerman", "es": "Bahasa Spanyol"}
+        target = names.get(lang, lang)
+        if ai or text:
+            if text:
+                self.toggle_ai(True)
+                self.ai_panel.send(f"Terjemahkan ke {target} dengan natural:\n\n{text}\n")
+                return
+
+            def cb(data):
+                content = (data.get("selection") or data.get("text") or "")[:int(self.config.get("ai.max_context_chars", 15000))]
+                self.toggle_ai(True)
+                self.ai_panel.send(f"Terjemahkan isi halaman berikut ke {target} dengan natural, pertahankan "
+                                   f"struktur judul dan poin.\nJudul: {data.get('title', '')}\n\n{content}\n")
+            self._page_data(tab, cb)
+            return
+        if tab is None:
+            return
+        url = tab.current_url()
+        if url.scheme() not in ("http", "https"):
+            self.flash("Halaman ini tidak bisa diterjemahkan lewat Google Translate")
+            return
+        from urllib.parse import quote
+        t = QUrl(f"https://translate.google.com/translate?sl=auto&tl={lang}&u={quote(url.toString(), safe='')}")
+        self.new_tab(t, container=tab.container, after=tab)
+
+    def generate_password(self):
+        pw = generate_password(int(self.config.get("passwords.generate_length", 20)))
+        QApplication.clipboard().setText(pw)
+        tab = self.current_tab()
+        if tab is not None and tab.view is not None and tab.has_password_form:
+            from .passwords import fill_new_js
+            tab.view.page().runJavaScript(fill_new_js(pw), WORLD)
+            self.flash("🎲 Password kuat dibuat, diisi, dan disalin. Raja Browser akan menawarkan untuk "
+                       "menyimpannya saat Anda mendaftar.", 9000)
+        else:
+            self.flash("🎲 Password kuat dibuat dan disalin ke clipboard", 6000)
+
+    def open_history(self):
+        HistoryDialog(self).exec()
+
+    def open_clear_data(self):
+        ClearDataDialog(self).exec()
+
+    def schedule_storage_wipe(self, names):
+        self.profiles.schedule_wipe(names)
+
+    def open_sync(self):
+        SyncDialog(self).exec()
 
     # =========================================================== keamanan & info situs
     def _update_lock(self, tab, url):
@@ -1198,16 +1574,17 @@ class MainWindow(QMainWindow):
             creds = self.passwords.for_host(host)
         except Exception as e:
             self.flash(f"Password tidak bisa dibuka: {e}")
-            return
-        if not creds:
-            self.flash(f"Tidak ada password tersimpan untuk {host}")
-            return
-        if len(creds) == 1 or not menu:
+            creds = []
+        if creds and not menu:
             self._fill(tab, creds[0])
             return
         m = QMenu(self)
         for c in creds:
-            m.addAction(c["username"] or "(tanpa username)", lambda c=c: self._fill(tab, c))
+            m.addAction(f"Isi: {c['username'] or '(tanpa username)'}", lambda c=c: self._fill(tab, c))
+        if creds:
+            m.addSeparator()
+        m.addAction("🎲 Buat password kuat dan isi", self.generate_password)
+        m.addAction("Kelola password…", self.open_passwords)
         m.exec(self.btn_key.mapToGlobal(self.btn_key.rect().bottomLeft()))
 
     def offer_save_password(self, tab, username, password):
@@ -1275,24 +1652,26 @@ class MainWindow(QMainWindow):
 
     # =========================================================== riwayat & sesi
     def _load_history(self):
+        """Riwayat: list (url, judul, waktu_unix). Entri lama tanpa waktu diberi waktu 0."""
         try:
-            return [tuple(x) for x in json.loads(HISTORY_FILE.read_text("utf-8"))][:5000]
-        except (OSError, ValueError, TypeError):
+            raw = json.loads(HISTORY_FILE.read_text("utf-8"))
+            return [(x[0], x[1] if len(x) > 1 else "", int(x[2]) if len(x) > 2 else 0) for x in raw][:5000]
+        except (OSError, ValueError, TypeError, IndexError):
             return []
 
     def _add_history(self, url, title):
-        self.history = [(url, title)] + [h for h in self.history if h[0] != url][:4999]
+        self.history = [(url, title, int(time.time()))] + [h for h in self.history if h[0] != url][:4999]
         self._refresh_completer()
 
     def _refresh_completer(self):
         urls = [b["url"] for b in self.bookmarks.items]
         seen = set(urls)
-        urls += [u for u, _ in self.history if u not in seen]
+        urls += [h[0] for h in self.history if h[0] not in seen]
         self._hist_model.setStringList(urls)
 
     def import_history(self, entries):
-        known = {u for u, _ in self.history}
-        new = [(u, t) for u, t in entries if u not in known]
+        known = {h[0] for h in self.history}
+        new = [(u, t, 0) for u, t in entries if u not in known]
         self.history = (self.history + new)[:5000]
         self._refresh_completer()
         return len(new)
@@ -1308,7 +1687,8 @@ class MainWindow(QMainWindow):
                 continue
             if t is self.current_tab():
                 cur = len(tabs)
-            tabs.append({"url": url.toString(), "container": t.container, "title": t.title})
+            tabs.append({"url": url.toString(), "container": t.container, "title": t.title,
+                         "pinned": t.pinned, "workspace": t.workspace})
         try:
             SESSION_FILE.write_text(json.dumps({"tabs": tabs, "current": cur}, ensure_ascii=False), "utf-8")
             HISTORY_FILE.write_text(json.dumps(self.history, ensure_ascii=False), "utf-8")
@@ -1330,10 +1710,14 @@ class MainWindow(QMainWindow):
             url = QUrl(t["url"])
             if url.isLocalFile() and url.path().endswith("/newtab.html"):
                 url = self.newtab_url()   # mis. dari folder lama sebelum ganti nama
-            created.append(self.new_tab(url, container=container, title=t.get("title"),
-                                        lazy=True, background=True))
+            ws = t.get("workspace") if t.get("workspace") in self.workspaces() else self.workspaces()[0]
+            nt = self.new_tab(url, container=container, title=t.get("title"), lazy=True, background=True,
+                              workspace=ws)
+            nt.pinned = bool(t.get("pinned"))
+            created.append(nt)
         cur = min(max(0, data.get("current", 0)), len(created) - 1)
         self.tablist.setCurrentItem(created[cur].item)
+        self.apply_tab_filter()
         return True
 
     # =========================================================== lain-lain
@@ -1342,6 +1726,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         self.save_session()
+        try:
+            self.sync.sync_now_blocking()
+        except Exception:
+            pass
         if self.updater.prepared and self.config.get("update.install_on_exit", True) \
                 and not getattr(self, "_installing", False):
             self.updater.install_on_exit()
