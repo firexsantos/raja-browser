@@ -1,5 +1,8 @@
-"""Sinkronisasi antar-komputer lewat satu file terenkripsi di folder pilihan pengguna
-(Google Drive, Dropbox, OneDrive, Syncthing, flashdisk, dst.).
+"""Sinkronisasi antar-komputer, dua mode:
+  - folder : satu file terenkripsi di folder cloud (Google Drive, Dropbox, OneDrive, Syncthing, …)
+  - server : server sinkronisasi sendiri (mis. di VPS, lihat server/raja_sync_server.py) dengan akun
+             yang didaftarkan dari browser. Enkripsi end-to-end: server hanya menyimpan blob terenkripsi
+             dan tidak pernah menerima password asli.
 
 - File: <folder>/raja-browser-sync.enc, dienkripsi Fernet (AES-128-CBC + HMAC) dengan kunci
   PBKDF2-SHA256 (600.000 iterasi) dari frasa sandi pengguna. Frasa sandi disimpan di keyring.
@@ -31,8 +34,8 @@ SETTINGS_KEYS = ["theme", "search_engine", "search_engines", "containers", "ai",
 
 
 # ---------------------------------------------------------------- penyimpanan frasa sandi
-def _secret(action, value=None):
-    attrs = {"application": "raja-browser", "purpose": "sync-passphrase"}
+def _secret(action, value=None, purpose="sync-passphrase"):
+    attrs = {"application": "raja-browser", "purpose": purpose}
     try:
         import secretstorage
         conn = secretstorage.dbus_init()
@@ -45,10 +48,10 @@ def _secret(action, value=None):
         for it in items:
             it.delete()
         if action == "set" and value:
-            col.create_item("Raja Browser sync passphrase", attrs, value.encode())
+            col.create_item(f"Raja Browser {purpose}", attrs, value.encode())
         return True
     except Exception:
-        f = DATA_DIR / ".sync-passphrase"
+        f = DATA_DIR / f".{purpose}"
         if action == "get":
             return f.read_text("utf-8") if f.exists() else None
         if action == "set" and value:
@@ -79,33 +82,125 @@ class WrongPassphrase(Exception):
     pass
 
 
-def read_file(path, passphrase):
+class AuthError(Exception):
+    pass
+
+
+class Conflict(Exception):
+    pass
+
+
+def decrypt_blob(raw, passphrase):
     from cryptography.fernet import Fernet, InvalidToken
-    header, token = path.read_bytes().split(b"\n", 1)
+    header, token = raw.split(b"\n", 1)
     h = json.loads(header)
     try:
         return json.loads(Fernet(_key(passphrase, base64.b64decode(h["salt"]))).decrypt(token.strip()))
     except InvalidToken:
-        raise WrongPassphrase("Frasa sandi salah untuk file sinkronisasi ini")
+        raise WrongPassphrase("Frasa sandi / password salah untuk data sinkronisasi ini")
 
 
-def write_file(path, passphrase, data, salt=None):
+def encrypt_blob(data, passphrase, salt=None):
     from cryptography.fernet import Fernet
     salt = salt or os.urandom(16)
     header = json.dumps({"app": "raja-browser", "v": 1, "kdf": "pbkdf2-sha256", "iter": ITERATIONS,
                          "salt": base64.b64encode(salt).decode()}).encode()
     token = Fernet(_key(passphrase, salt)).encrypt(json.dumps(data, ensure_ascii=False).encode())
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    tmp.write_bytes(header + b"\n" + token + b"\n")
-    tmp.replace(path)
-    return salt
+    return header + b"\n" + token + b"\n"
 
 
-def _file_salt(path):
+def blob_salt(raw):
     try:
-        return base64.b64decode(json.loads(path.read_bytes().split(b"\n", 1)[0])["salt"])
+        return base64.b64decode(json.loads(raw.split(b"\n", 1)[0])["salt"])
     except Exception:
         return None
+
+
+def read_file(path, passphrase):
+    return decrypt_blob(Path(path).read_bytes(), passphrase)
+
+
+def write_file(path, passphrase, data, salt=None):
+    path = Path(path)
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp.write_bytes(encrypt_blob(data, passphrase, salt))
+    tmp.replace(path)
+
+
+# ---------------------------------------------------------------- penyimpanan: folder / server
+class FolderBackend:
+    def __init__(self, folder):
+        self.path = Path(folder) / SYNC_NAME
+
+    def get(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        return (self.path.read_bytes() if self.path.exists() else None), None
+
+    def put(self, raw, version):
+        tmp = self.path.with_name(self.path.name + f".{os.getpid()}.tmp")
+        tmp.write_bytes(raw)
+        tmp.replace(self.path)
+
+
+def auth_key(password, username):
+    """Turunan password untuk login ke server. Berbeda dari kunci enkripsi (salt lain), jadi server
+    tidak bisa memakai auth_key untuk membuka data."""
+    raw = hashlib.pbkdf2_hmac("sha256", password.encode(), b"raja-browser-auth|" + username.lower().encode(), 200_000)
+    return raw.hex()
+
+
+def api(base, method, path, token=None, payload=None, raw=None, headers=None, timeout=25):
+    import urllib.error
+    import urllib.request
+    url = base.rstrip("/") + path
+    data = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
+    h = {"User-Agent": "RajaBrowser-Sync", "Accept": "application/json"}
+    if payload is not None:
+        h["Content-Type"] = "application/json"
+    if raw is not None:
+        h["Content-Type"] = "application/octet-stream"
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    h.update(headers or {})
+    req = urllib.request.Request(url, data=data, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), dict(e.headers or {})
+
+
+def api_error(body, default):
+    try:
+        return json.loads(body).get("error") or default
+    except Exception:
+        return default
+
+
+class ServerBackend:
+    def __init__(self, url, token):
+        self.url, self.token = url, token
+
+    def get(self):
+        code, body, hdr = api(self.url, "GET", "/api/blob", self.token)
+        if code == 401:
+            raise AuthError("Sesi di server berakhir, silakan masuk lagi")
+        if code == 404:
+            return None, 0
+        if code != 200:
+            raise OSError(api_error(body, f"server menjawab {code}"))
+        etag = (hdr.get("ETag") or hdr.get("Etag") or '"0"').strip('"')
+        return body, int(etag or 0)
+
+    def put(self, raw, version):
+        code, body, _ = api(self.url, "PUT", "/api/blob", self.token, raw=raw,
+                            headers={"If-Match": f'"{version or 0}"'})
+        if code == 409:
+            raise Conflict()
+        if code == 401:
+            raise AuthError("Sesi di server berakhir, silakan masuk lagi")
+        if code != 200:
+            raise OSError(api_error(body, f"server menjawab {code}"))
 
 
 # ---------------------------------------------------------------- penggabungan
@@ -154,11 +249,20 @@ class SyncManager(QObject):
         self.timer = QTimer(self, timeout=self.sync_async)
         self.reconfigure()
 
-    def enabled(self):
-        return bool(self.config.get("sync.enabled") and self.config.get("sync.folder") and _secret("get"))
+    def mode(self):
+        return self.config.get("sync.mode", "folder")
 
-    def path(self):
-        return Path(self.config.get("sync.folder", "")) / SYNC_NAME
+    def enabled(self):
+        if not self.config.get("sync.enabled") or not _secret("get"):
+            return False
+        if self.mode() == "server":
+            return bool(self.config.get("sync.server_url") and _secret("get", purpose="sync-token"))
+        return bool(self.config.get("sync.folder"))
+
+    def backend(self):
+        if self.mode() == "server":
+            return ServerBackend(self.config.get("sync.server_url"), _secret("get", purpose="sync-token"))
+        return FolderBackend(self.config.get("sync.folder", ""))
 
     def reconfigure(self):
         self.timer.stop()
@@ -197,21 +301,22 @@ class SyncManager(QObject):
             return None
         try:
             return self._merge(snap, blocking)
-        except WrongPassphrase as e:
+        except (WrongPassphrase, AuthError) as e:
             self.status.emit(f"⚠ Sinkronisasi: {e}")
         except OSError as e:
-            self.status.emit(f"⚠ Sinkronisasi gagal: folder tidak bisa diakses ({e.strerror or e})")
+            where = "server tidak bisa dihubungi" if self.mode() == "server" else "folder tidak bisa diakses"
+            self.status.emit(f"⚠ Sinkronisasi gagal: {where} ({e.strerror or e})")
         except Exception as e:
             self.status.emit(f"⚠ Sinkronisasi gagal: {e}")
         finally:
             self._lock.release()
         return None
 
-    def _merge(self, snap, blocking):
+    def _merge(self, snap, blocking, attempt=0):
         passphrase = _secret("get")
-        path = self.path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        remote = read_file(path, passphrase) if path.exists() else {}
+        backend = self.backend()
+        raw, version = backend.get()
+        remote = decrypt_blob(raw, passphrase) if raw else {}
         try:
             state = json.loads(STATE_FILE.read_text("utf-8"))
         except (OSError, ValueError):
@@ -275,19 +380,28 @@ class SyncManager(QObject):
         elif "history" in remote:
             out["history"] = remote["history"]
 
-        write_file(path, passphrase, out, _file_salt(path))
+        try:
+            backend.put(encrypt_blob(out, passphrase, blob_salt(raw) if raw else None), version)
+        except Conflict:
+            # perangkat lain baru saja menyimpan: ambil versi terbaru lalu gabungkan ulang
+            if attempt < 4:
+                return self._merge(snap, blocking, attempt + 1)
+            raise OSError("data berubah terus di server, coba lagi nanti")
         if "bookmarks" in result:
             state["bookmarks_keys"] = [_bkey(b) for b in result["bookmarks"]]
         if "passwords" in result:
             state["passwords_keys"] = [_pkey(e) for e in result["passwords"]]
         state["last"] = now
-        STATE_FILE.write_text(json.dumps(state), "utf-8")
+        # status baru disimpan SETELAH hasil diterapkan ke data lokal (lihat _apply); kalau disimpan
+        # di sini lalu aplikasi tertutup sebelum _apply, item baru akan dikira "dihapus" lain kali.
+        result["_state"] = state
         result["_summary"] = (f"✔ Tersinkron {time.strftime('%H:%M')} — "
                               f"{len(out.get('bookmarks', []))} bookmark, {len(out.get('passwords', []))} password")
         return result if blocking else (self.merged.emit(result) or None)
 
     def _apply(self, result, quiet=False):
         b = self.browser
+        state = result.pop("_state", None)
         if "bookmarks" in result and result["bookmarks"] != b.bookmarks.items:
             b.bookmarks.items = result["bookmarks"]
             b.bookmarks.save()
@@ -306,6 +420,11 @@ class SyncManager(QObject):
             data.update(result["settings"])
             data["sync"] = self.config.data.get("sync", {})
             self.config.replace(data)
+        if state is not None:
+            try:
+                STATE_FILE.write_text(json.dumps(state), "utf-8")
+            except OSError:
+                pass
         if not quiet:
             self.status.emit(result.get("_summary", "✔ Tersinkron"))
 
@@ -314,84 +433,227 @@ class SyncManager(QObject):
 class SyncDialog(QDialog):
     def __init__(self, browser):
         super().__init__(browser)
+        from PySide6.QtWidgets import QButtonGroup, QRadioButton, QStackedWidget, QVBoxLayout, QWidget
         self.browser = browser
         self.mgr = browser.sync
         cfg = browser.config
         self.setWindowTitle("Sinkronisasi")
-        f = QFormLayout(self)
-        f.addRow(QLabel("Pilih folder yang disinkronkan oleh layanan cloud Anda (Google Drive, Dropbox,\n"
-                        "OneDrive, Syncthing, …). Raja Browser menyimpan satu file terenkripsi di sana.\n"
-                        "Di komputer lain, pilih folder yang sama dan frasa sandi yang sama."))
+        v = QVBoxLayout(self)
         row = QHBoxLayout()
+        self.r_server = QRadioButton("Server sendiri (VPS) dengan akun")
+        self.r_folder = QRadioButton("Folder cloud (Google Drive, Dropbox, …)")
+        grp = QButtonGroup(self)
+        grp.addButton(self.r_server)
+        grp.addButton(self.r_folder)
+        row.addWidget(self.r_server)
+        row.addWidget(self.r_folder)
+        row.addStretch()
+        v.addLayout(row)
+        self.pages = QStackedWidget()
+        v.addWidget(self.pages)
+
+        # --- halaman server
+        ps = QWidget()
+        f = QFormLayout(ps)
+        f.addRow(QLabel("Data dienkripsi di browser sebelum dikirim. Server hanya menyimpan data terenkripsi\n"
+                        "dan tidak pernah menerima password Anda. Jangan lupa password: tanpa itu data tidak bisa dibuka."))
+        self.url = QLineEdit(cfg.get("sync.server_url", ""), placeholderText="https://sync.domainanda.com")
+        f.addRow("Alamat server", self.url)
+        self.user = QLineEdit(cfg.get("sync.username", ""), placeholderText="username")
+        f.addRow("Username", self.user)
+        self.pw = QLineEdit(echoMode=QLineEdit.EchoMode.Password, placeholderText="minimal 8 karakter")
+        f.addRow("Password", self.pw)
+        self.pw2 = QLineEdit(echoMode=QLineEdit.EchoMode.Password, placeholderText="ulangi (untuk daftar)")
+        f.addRow("Ulangi password", self.pw2)
+        self.invite = QLineEdit(placeholderText="jika server meminta kode undangan")
+        f.addRow("Kode undangan", self.invite)
+        brow = QHBoxLayout()
+        self.btn_login = QPushButton("Masuk", objectName="primary")
+        self.btn_reg = QPushButton("Daftar akun baru")
+        self.btn_logout = QPushButton("Keluar")
+        self.btn_login.clicked.connect(lambda: self._account("login"))
+        self.btn_reg.clicked.connect(lambda: self._account("register"))
+        self.btn_logout.clicked.connect(self._logout)
+        for b in (self.btn_login, self.btn_reg, self.btn_logout):
+            brow.addWidget(b)
+        brow.addStretch()
+        f.addRow("", brow)
+        self.acct = QLabel()
+        f.addRow("", self.acct)
+        self.pages.addWidget(ps)
+
+        # --- halaman folder
+        pf = QWidget()
+        f2 = QFormLayout(pf)
+        f2.addRow(QLabel("Pilih folder yang disinkronkan layanan cloud Anda. Di komputer lain, pilih folder\n"
+                         "yang sama dan frasa sandi yang sama."))
+        frow = QHBoxLayout()
         self.folder = QLineEdit(cfg.get("sync.folder", ""))
         pick = QPushButton("Pilih…")
         pick.clicked.connect(self._pick)
-        row.addWidget(self.folder, 1)
-        row.addWidget(pick)
-        f.addRow("Folder", row)
-        self.pw = QLineEdit(echoMode=QLineEdit.EchoMode.Password,
-                            placeholderText="(tersimpan)" if _secret("get") else "minimal 8 karakter")
-        f.addRow("Frasa sandi", self.pw)
+        frow.addWidget(self.folder, 1)
+        frow.addWidget(pick)
+        f2.addRow("Folder", frow)
+        self.fpw = QLineEdit(echoMode=QLineEdit.EchoMode.Password,
+                             placeholderText="(tersimpan)" if _secret("get") else "minimal 8 karakter")
+        f2.addRow("Frasa sandi", self.fpw)
+        self.pages.addWidget(pf)
+
+        # --- umum
+        f3 = QFormLayout()
         items = cfg.get("sync.items", {})
         self.cbs = {}
         for key, text, default in (("bookmarks", "Bookmark", True), ("passwords", "Password", True),
-                                   ("settings", "Pengaturan & tema", True), ("history", "Riwayat", False)):
+                                   ("settings", "Pengaturan dan tema", True), ("history", "Riwayat", False)):
             cb = QCheckBox(text, checked=bool(items.get(key, default)))
             self.cbs[key] = cb
-            f.addRow("", cb)
+            f3.addRow("", cb)
         self.interval = QSpinBox(minimum=1, maximum=240, suffix=" menit", value=int(cfg.get("sync.interval_min", 10)))
-        f.addRow("Sinkron tiap", self.interval)
+        f3.addRow("Sinkron tiap", self.interval)
         self.status = QLabel()
+        self.status.setWordWrap(True)
+        f3.addRow(self.status)
+        v.addLayout(f3)
+        bb = QDialogButtonBox()
+        self.btn_on = bb.addButton("Aktifkan dan sinkronkan sekarang", QDialogButtonBox.ButtonRole.AcceptRole)
+        off = bb.addButton("Nonaktifkan", QDialogButtonBox.ButtonRole.DestructiveRole)
+        bb.addButton("Tutup", QDialogButtonBox.ButtonRole.RejectRole)
+        self.btn_on.clicked.connect(self._enable)
+        off.clicked.connect(self._disable)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+
+        self.r_server.toggled.connect(lambda on: self.pages.setCurrentIndex(0 if on else 1))
+        (self.r_server if self.mgr.mode() == "server" else self.r_folder).setChecked(True)
+        self.pages.setCurrentIndex(0 if self.mgr.mode() == "server" else 1)
+        self.mgr.status.connect(self.status.setText)
         try:
             last = json.loads(STATE_FILE.read_text("utf-8")).get("last")
             if last:
                 self.status.setText("Terakhir tersinkron: " + time.strftime("%d-%m-%Y %H:%M", time.localtime(last)))
         except (OSError, ValueError):
             pass
-        f.addRow(self.status)
-        bb = QDialogButtonBox()
-        self.btn_on = bb.addButton("Aktifkan & sinkronkan sekarang", QDialogButtonBox.ButtonRole.AcceptRole)
-        off = bb.addButton("Nonaktifkan", QDialogButtonBox.ButtonRole.DestructiveRole)
-        bb.addButton(QDialogButtonBox.StandardButton.Close)
-        self.btn_on.clicked.connect(self._enable)
-        off.clicked.connect(self._disable)
-        bb.rejected.connect(self.reject)
-        f.addRow(bb)
-        self.mgr.status.connect(self.status.setText)
-        self.resize(560, 0)
+        self._refresh_account()
+        self.resize(620, 0)
 
+    # ------------------------------------------------------------ akun server
+    def _refresh_account(self):
+        tok = _secret("get", purpose="sync-token")
+        user = self.browser.config.get("sync.username", "")
+        logged = bool(tok and user)
+        self.acct.setText(f"✔ Masuk sebagai <b>{user}</b> di {self.browser.config.get('sync.server_url', '')}"
+                          if logged else "Belum masuk.")
+        self.btn_logout.setVisible(logged)
+
+    def _url(self):
+        u = self.url.text().strip().rstrip("/")
+        if u and "://" not in u:
+            u = "https://" + u
+        return u
+
+    def _account(self, kind):
+        url, user, pw = self._url(), self.user.text().strip(), self.pw.text()
+        if not url or not user or not pw:
+            QMessageBox.warning(self, "Sinkronisasi", "Isi alamat server, username, dan password.")
+            return
+        if url.startswith("http://") and not any(h in url for h in ("localhost", "127.0.0.1", "192.168.", "10.")):
+            if QMessageBox.question(self, "Koneksi tidak aman", "Server memakai http (tanpa HTTPS). Token login "
+                                    "bisa disadap di jaringan. Lanjutkan?") != QMessageBox.StandardButton.Yes:
+                return
+        if kind == "register":
+            if len(pw) < 8:
+                QMessageBox.warning(self, "Sinkronisasi", "Password minimal 8 karakter.")
+                return
+            if pw != self.pw2.text():
+                QMessageBox.warning(self, "Sinkronisasi", "Ulangi password tidak sama.")
+                return
+        try:
+            payload = {"username": user, "auth_key": auth_key(pw, user)}
+            if kind == "register":
+                payload["invite"] = self.invite.text().strip()
+            code, body, _ = api(url, "POST", f"/api/{kind}", payload=payload)
+        except Exception as e:
+            QMessageBox.warning(self, "Sinkronisasi", f"Server tidak bisa dihubungi:\n{e}")
+            return
+        if code != 200:
+            QMessageBox.warning(self, "Sinkronisasi", api_error(body, f"Server menjawab {code}"))
+            return
+        token = json.loads(body)["token"]
+        # cek: bila sudah ada data di server, pastikan password bisa membukanya
+        try:
+            raw, _ = ServerBackend(url, token).get()
+            if raw:
+                decrypt_blob(raw, pw)
+        except WrongPassphrase:
+            QMessageBox.warning(self, "Sinkronisasi", "Login berhasil, tetapi password tidak bisa membuka data yang "
+                                "tersimpan. Data mungkin dienkripsi dengan password lama.")
+            return
+        except Exception:
+            pass
+        _secret("set", token, purpose="sync-token")
+        _secret("set", pw)
+        cfg = self.browser.config
+        cfg.data.setdefault("sync", {}).update(mode="server", server_url=url, username=user)
+        cfg.save()
+        self.pw.clear()
+        self.pw2.clear()
+        self._refresh_account()
+        self._enable(skip_secret=True)
+
+    def _logout(self):
+        url, tok = self.browser.config.get("sync.server_url", ""), _secret("get", purpose="sync-token")
+        if url and tok:
+            try:
+                api(url, "POST", "/api/logout", tok, payload={})
+            except Exception:
+                pass
+        _secret("delete", purpose="sync-token")
+        self.browser.config.set("sync.enabled", False)
+        self.mgr.reconfigure()
+        self._refresh_account()
+        self.status.setText("Keluar dari server. Data di perangkat ini tetap ada.")
+
+    # ------------------------------------------------------------ folder
     def _pick(self):
         d = QFileDialog.getExistingDirectory(self, "Folder sinkronisasi", self.folder.text() or str(Path.home()))
         if d:
             self.folder.setText(d)
 
-    def _enable(self):
-        folder = self.folder.text().strip()
-        pw = self.pw.text()
-        if not folder:
-            QMessageBox.warning(self, "Sinkronisasi", "Pilih folder dulu.")
-            return
-        if pw:
-            if len(pw) < 8:
-                QMessageBox.warning(self, "Sinkronisasi", "Frasa sandi minimal 8 karakter.")
-                return
-            target = Path(folder) / SYNC_NAME
-            if target.exists():
-                try:
-                    read_file(target, pw)
-                except WrongPassphrase as e:
-                    QMessageBox.warning(self, "Sinkronisasi", str(e))
-                    return
-                except Exception:
-                    pass
-            _secret("set", pw)
-        elif not _secret("get"):
-            QMessageBox.warning(self, "Sinkronisasi", "Isi frasa sandi.")
-            return
+    # ------------------------------------------------------------ aktif / nonaktif
+    def _enable(self, skip_secret=False):
         cfg = self.browser.config
-        cfg.data.setdefault("sync", {})
-        cfg.data["sync"].update(enabled=True, folder=folder, interval_min=self.interval.value(),
-                                items={k: cb.isChecked() for k, cb in self.cbs.items()})
+        server = self.r_server.isChecked()
+        if server:
+            if not _secret("get", purpose="sync-token"):
+                QMessageBox.information(self, "Sinkronisasi", "Masuk atau daftar akun dulu.")
+                return
+        else:
+            folder = self.folder.text().strip()
+            pw = self.fpw.text()
+            if not folder:
+                QMessageBox.warning(self, "Sinkronisasi", "Pilih folder dulu.")
+                return
+            if pw:
+                if len(pw) < 8:
+                    QMessageBox.warning(self, "Sinkronisasi", "Frasa sandi minimal 8 karakter.")
+                    return
+                target = Path(folder) / SYNC_NAME
+                if target.exists():
+                    try:
+                        read_file(target, pw)
+                    except WrongPassphrase as e:
+                        QMessageBox.warning(self, "Sinkronisasi", str(e))
+                        return
+                    except Exception:
+                        pass
+                _secret("set", pw)
+            elif not _secret("get"):
+                QMessageBox.warning(self, "Sinkronisasi", "Isi frasa sandi.")
+                return
+            cfg.data.setdefault("sync", {})["folder"] = folder
+        cfg.data.setdefault("sync", {}).update(
+            enabled=True, mode="server" if server else "folder", interval_min=self.interval.value(),
+            items={k: cb.isChecked() for k, cb in self.cbs.items()})
         cfg.save()
         cfg.changed.emit()
         self.mgr.reconfigure()
@@ -401,4 +663,4 @@ class SyncDialog(QDialog):
     def _disable(self):
         self.browser.config.set("sync.enabled", False)
         self.mgr.reconfigure()
-        self.status.setText("Sinkronisasi dinonaktifkan (file di folder tidak dihapus).")
+        self.status.setText("Sinkronisasi dinonaktifkan. Data di folder/server tidak dihapus.")

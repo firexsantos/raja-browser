@@ -2,6 +2,20 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Sinkronisasi lewat server sendiri (VPS)** dengan akun yang didaftarkan dari browser (Daftar / Masuk /
+  Keluar). Enkripsi end-to-end: server hanya menyimpan data terenkripsi dan tidak pernah menerima password.
+- **Server sinkronisasi** (`server/raja_sync_server.py`): satu file Python tanpa dependensi, SQLite, hash scrypt,
+  token sesi, batas percobaan login, kode undangan, deteksi bentrokan versi. Termasuk `install.sh` untuk VPS
+  Ubuntu/Debian (systemd + Caddy HTTPS otomatis) dan panduan di `server/README.md`.
+
+### Diperbaiki
+- Sinkronisasi bisa menghapus item yang baru diterima bila aplikasi tertutup tepat setelah sinkronisasi
+  di latar selesai. Status sinkron kini disimpan setelah data benar-benar diterapkan.
+- Label "Pengaturan & tema" dan tombol "Aktifkan & sinkronkan" di dialog sinkronisasi menampilkan garis bawah.
+
 ## [0.7.1] - 2026-12-02
 
 ### Diperbaiki

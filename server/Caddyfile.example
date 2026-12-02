@@ -1,0 +1,8 @@
+# Caddy mengurus sertifikat HTTPS (Let's Encrypt) otomatis.
+# Ganti sync.domainanda.com dengan subdomain yang sudah diarahkan (DNS A) ke IP VPS Anda.
+sync.domainanda.com {
+    reverse_proxy 127.0.0.1:8787
+    request_body {
+        max_size 30MB
+    }
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Raja Browser Sync Server
+After=network.target
+
+[Service]
+User=raja-sync
+Group=raja-sync
+Environment=RAJA_SYNC_REGISTER=1
+# Ganti dengan kode undangan Anda sendiri (kosongkan = siapa pun bisa daftar):
+Environment=RAJA_SYNC_INVITE=GANTI-KODE-UNDANGAN
+Environment=RAJA_SYNC_MAX_MB=25
+ExecStart=/usr/bin/python3 /opt/raja-sync/raja_sync_server.py --host 127.0.0.1 --port 8787 --data /var/lib/raja-sync
+Restart=on-failure
+# pengerasan keamanan
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/raja-sync
+
+[Install]
+WantedBy=multi-user.target

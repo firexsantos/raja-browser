@@ -82,8 +82,9 @@ Semuanya bisa dinyalakan atau dimatikan di Pengaturan → Fitur. Unduh hanya kon
 ### AI & sinkronisasi
 - **Panel AI** (`Ctrl+Shift+A`) memakai akun Claude, ChatGPT, atau Gemini Anda sendiri, tanpa API key
 - **Kirim halaman ke AI** (`Ctrl+Shift+S`) sebagai konteks, atau blok teks lalu klik kanan → "Tanya AI"
-- **Sinkronisasi** bookmark, password, pengaturan, dan riwayat lewat satu file terenkripsi di folder
-  Google Drive, Dropbox, OneDrive, atau Syncthing Anda. Tidak ada server pihak ketiga.
+- **Sinkronisasi** bookmark, password, pengaturan, dan riwayat dengan enkripsi end-to-end, lewat:
+  - **server sendiri di VPS** dengan akun yang didaftarkan dari browser (lihat [server/README.md](server/README.md)), atau
+  - satu file terenkripsi di folder Google Drive, Dropbox, OneDrive, atau Syncthing Anda.
 
 ### Serba dinamis
 Semua pengaturan ada di `~/.config/raja-browser/settings.json`. File ini dipantau, jadi perubahannya
@@ -140,6 +141,7 @@ raja/devtools.py        DevTools, mode responsif, penampil JSON
 raja/updater.py         pemeriksa & pemasang update
 raja/…                  bookmark, unduhan, riwayat, capture, mini player, palette, tema, ikon
 packaging/              PyInstaller, pembuat .deb, installer Inno Setup
+server/                 server sinkronisasi untuk VPS (Python murni) + install.sh
 scripts/make_brand.py   membuat ikon dan logo
 scripts/release.sh      menerbitkan versi baru
 ```
