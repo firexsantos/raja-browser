@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.1] - 2026-12-02
 
 ### Diperbaiki
 - Dialog Pengelola Password dan Unduhan tidak punya tombol Tutup. Keduanya kini punya tombol "Tutup".
