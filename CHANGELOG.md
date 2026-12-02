@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.7.0] - 2026-12-02
 
 ### Ditambahkan
 - **Fitur pengembang** (menu ⋮ → Pengembang):
