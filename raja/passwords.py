@@ -25,6 +25,25 @@ KEY_FILE = DATA_DIR / ".passwords.key"
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld
 
 
+# Akhiran domain dua tingkat yang umum (mis. ac.id, co.id, co.uk) — supaya "domain dasar"
+# dari portal.rokania.ac.id dihitung rokania.ac.id, bukan ac.id.
+_SECOND_LEVEL = {
+    "ac.id", "co.id", "go.id", "or.id", "sch.id", "web.id", "my.id", "biz.id", "net.id", "mil.id",
+    "ponpes.id", "desa.id", "co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "net.au", "org.au", "edu.au",
+    "co.jp", "ne.jp", "or.jp", "ac.jp", "com.my", "edu.my", "gov.my", "com.sg", "edu.sg", "com.br",
+    "com.cn", "com.tw", "co.kr", "co.in", "ac.in", "co.za", "com.tr", "com.mx", "com.ph", "edu.ph",
+}
+
+
+def base_domain(host):
+    host = _host_key(host)
+    if not host or host.replace(".", "").isdigit() or ":" in host:
+        return host
+    parts = host.split(".")
+    n = 3 if len(parts) >= 3 and ".".join(parts[-2:]) in _SECOND_LEVEL else 2
+    return ".".join(parts[-n:])
+
+
 def _host_key(host):
     host = (host or "").lower()
     return host[4:] if host.startswith("www.") else host
@@ -107,6 +126,17 @@ class PasswordStore(QObject):
         if not k:
             return []
         return [e for e in self.entries if e["host"] == k or k.endswith("." + e["host"])]
+
+    def related(self, host):
+        """Akun dari domain dasar yang sama (mis. siakad.rokania.ac.id untuk portal.rokania.ac.id),
+        di luar yang sudah cocok lewat for_host. Hanya ditawarkan, tidak diisi otomatis."""
+        k = _host_key(host)
+        base = base_domain(k)
+        if not k or not base or base == k and "." not in k:
+            return []
+        exact = {id(e) for e in self.for_host(host)}
+        return [e for e in self.entries if id(e) not in exact
+                and (e["host"] == base or e["host"].endswith("." + base))]
 
     def find(self, host, username):
         k = _host_key(host)
@@ -198,6 +228,25 @@ FORM_JS = r"""
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') report();
     }, true);
+    // tampilkan saran akun saat kolom username/password diklik
+    let lastFocus = null;
+    document.addEventListener('focusin', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT') return;
+      const pws = pwFields();
+      if (!pws.length) return;
+      const isPw = el.type === 'password';
+      const isUser = !isPw && pws.some(p => userFieldFor(p) === el);
+      if (!isPw && !isUser) return;
+      if (lastFocus === el && el.value) return;
+      lastFocus = el;
+      const r = el.getBoundingClientRect();
+      // formulir pendaftaran: >1 kolom password, autocomplete=new-password, atau URL/teks "daftar"
+      const formText = ((el.form && el.form.innerText) || '').slice(0, 2000);
+      const isNew = isPw && (el.autocomplete === 'new-password' || pws.length >= 2 ||
+        /regist|signup|sign-up|daftar|create.?account|buat.?akun/i.test(location.href + ' ' + formText));
+      raja.fieldFocused(r.left, r.top, r.width, r.height, isNew);
+    }, true);
     let found = false, t = null;
     function check(){ if (!found && pwFields().length){ found = true; raja.passwordFieldFound(); } }
     check();
@@ -257,6 +306,10 @@ class FormBridge(QObject):
     @Slot()
     def passwordFieldFound(self):
         self.tab.browser.on_password_field(self.tab)
+
+    @Slot(float, float, float, float, bool)
+    def fieldFocused(self, x, y, w, h, is_new):
+        self.tab.browser.show_password_suggestions(self.tab, x, y, w, h, is_new)
 
 
 # ---------------------------------------------------------------- pengelola

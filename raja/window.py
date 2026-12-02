@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, QUrl
+from PySide6.QtCore import QPoint, QSize, QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QHBoxLayout, QInputDialog, QLabel,
                                QPushButton,
@@ -211,15 +211,22 @@ class MainWindow(QMainWindow):
         v.addWidget(self.bookmark_bar)
 
         # bilah tawaran simpan password
-        self.promptbar = QWidget(objectName="findbar")
+        self.promptbar = QFrame(objectName="promptbar")
         pb = QHBoxLayout(self.promptbar)
-        pb.setContentsMargins(12, 6, 12, 6)
+        pb.setContentsMargins(14, 8, 10, 8)
+        pb.setSpacing(10)
+        self.prompt_icon = QLabel(objectName="prompticon")
+        self.prompt_icon.setFixedSize(34, 34)
+        self.prompt_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        pb.addWidget(self.prompt_icon)
         self.prompt_lbl = QLabel()
+        self.prompt_lbl.setTextFormat(Qt.TextFormat.RichText)
         pb.addWidget(self.prompt_lbl, 1)
-        for text, slot in (("Simpan", lambda: self._answer_pw("save")),
-                           ("Tidak sekarang", lambda: self._answer_pw("no")),
-                           ("Jangan untuk situs ini", lambda: self._answer_pw("never"))):
-            b = QToolButton(text=text)
+        for text, slot, obj in (("Jangan untuk situs ini", lambda: self._answer_pw("never"), "ghost"),
+                                ("Tidak sekarang", lambda: self._answer_pw("no"), "ghost"),
+                                ("Simpan", lambda: self._answer_pw("save"), "primary")):
+            b = QPushButton(text, objectName=obj)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(slot)
             pb.addWidget(b)
         self.promptbar.hide()
@@ -1561,6 +1568,57 @@ class MainWindow(QMainWindow):
         if self.config.get("passwords.autofill", True) and len(creds) == 1 and secure:
             self._fill(tab, creds[0])
 
+    def show_password_suggestions(self, tab, x, y, w, h, is_new=False):
+        """Kartu saran tepat di bawah kolom login/daftar: akun tersimpan, akun dari domain yang sama,
+        dan (di formulir pendaftaran) usulan password kuat."""
+        if tab is not self.current_tab() or tab.view is None or not self.config.get("passwords.enabled", True):
+            return
+        host = tab.current_url().host()
+        try:
+            exact = self.passwords.for_host(host)
+            related = self.passwords.related(host)
+        except Exception:
+            exact, related = [], []
+        if not exact and not related and not is_new:
+            return
+        now = time.monotonic()
+        if now - getattr(tab, "_pw_menu_at", 0) < 1.0:
+            return
+        tab._pw_menu_at = now
+        from .pw_popup import PasswordPopup
+        m = PasswordPopup(self, self.palette_colors, host)
+        if is_new:
+            pw = generate_password(int(self.config.get("passwords.generate_length", 20)))
+            m.header("Password baru")
+            m.strong_password(pw, lambda: self._use_generated(tab, pw))
+        if exact:
+            m.header(f"Password tersimpan · {host}")
+            for c in exact[:12]:
+                m.account(c["username"], c["host"], lambda c=c: self._fill(tab, c))
+        if related:
+            m.header(f"Dari situs lain di {self._base(host)}")
+            for c in sorted(related, key=lambda e: (e["host"], e["username"]))[:20]:
+                m.account(c["username"], c["host"], lambda c=c: self._fill(tab, c))
+        m.addSeparator()
+        m.addAction("Kelola password…", self.open_passwords)
+        z = tab.view.zoomFactor()
+        pos = tab.view.mapToGlobal(QPoint(int(x * z), int((y + h) * z) + 4))
+        m.setMinimumWidth(max(300, int(w * z)))
+        self._pw_menu = m
+        m.popup(pos)
+
+    def _use_generated(self, tab, pw):
+        QApplication.clipboard().setText(pw)
+        if tab.view is not None:
+            from .passwords import fill_new_js
+            tab.view.page().runJavaScript(fill_new_js(pw), WORLD)
+        self.flash("🎲 Password kuat diisi dan disalin. Raja Browser akan menawarkan untuk menyimpannya.", 8000)
+
+    @staticmethod
+    def _base(host):
+        from .passwords import base_domain
+        return base_domain(host)
+
     def _fill(self, tab, cred):
         if tab.view is not None:
             tab.view.page().runJavaScript(fill_js(cred["username"], cred["password"]), WORLD)
@@ -1572,16 +1630,24 @@ class MainWindow(QMainWindow):
         host = tab.current_url().host()
         try:
             creds = self.passwords.for_host(host)
+            related = self.passwords.related(host)
         except Exception as e:
             self.flash(f"Password tidak bisa dibuka: {e}")
-            creds = []
+            creds, related = [], []
         if creds and not menu:
             self._fill(tab, creds[0])
             return
         m = QMenu(self)
         for c in creds:
             m.addAction(f"Isi: {c['username'] or '(tanpa username)'}", lambda c=c: self._fill(tab, c))
-        if creds:
+        if related:
+            if creds:
+                m.addSeparator()
+            m.addAction(f"Dari situs lain di {self._base(host)}").setEnabled(False)
+            for c in sorted(related, key=lambda e: (e["host"], e["username"]))[:25]:
+                m.addAction(f"Isi: {c['username'] or '(tanpa username)'}  —  {c['host']}",
+                            lambda c=c: self._fill(tab, c))
+        if creds or related:
             m.addSeparator()
         m.addAction("🎲 Buat password kuat dan isi", self.generate_password)
         m.addAction("Kelola password…", self.open_passwords)
@@ -1601,7 +1667,13 @@ class MainWindow(QMainWindow):
             return
         self._pending_pw = (host, username, password)
         verb = "Perbarui" if existing else "Simpan"
-        self.prompt_lbl.setText(f"🔑 {verb} password untuk <b>{username or '(tanpa username)'}</b> di {host}?")
+        muted = self.palette_colors["muted"]
+        self.prompt_icon.setPixmap(icons.pixmap("key", "white", 18))
+        self.prompt_icon.setStyleSheet(f"background:{self.palette_colors['accent']};border-radius:17px;")
+        self.prompt_lbl.setText(
+            f"<b>{verb} password untuk {host}?</b><br>"
+            f"<span style='color:{muted}'>{username or '(tanpa username)'} · "
+            f"{'•' * min(len(password), 12)} · tersimpan terenkripsi</span>")
         self.promptbar.show()
 
     def _answer_pw(self, answer):

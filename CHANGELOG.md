@@ -2,6 +2,21 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- Kartu saran password saat kolom login/daftar diklik: avatar, username, dan situs asal.
+- Akun dari situs lain di domain yang sama ikut ditawarkan (mis. akun `siakad.rokania.ac.id` di
+  `portal.rokania.ac.id`). Pengisian otomatis tanpa klik tetap hanya untuk akun yang cocok persis.
+- Saran "Gunakan password kuat" di formulir pendaftaran.
+
+### Diubah
+- Bilah "Simpan password?" didesain ulang (ikon, ringkasan akun, tombol Simpan berwarna aksen).
+
+### Diperbaiki
+- Password yang diimpor tidak pernah ditawarkan jika situs punya lebih dari satu akun atau jika
+  akun tersimpan untuk subdomain lain.
+
 ## [0.5.0] - 2026-12-02
 
 ### Ditambahkan

@@ -78,6 +78,13 @@ QToolButton#lock:hover, QToolButton#inbox:hover {{ background: {hover}; }}
 QLabel#containertag {{ color: white; border-radius: 9px; padding: 1px 9px; margin: 0 4px;
     font-size: 11px; font-weight: 600; }}
 QWidget#contentwrap {{ background: {bg}; }}
+QFrame#promptbar {{ background: {surface}; border: 1px solid {border}; border-left: 4px solid {accent};
+    border-radius: 10px; margin: 0 8px 6px 8px; }}
+QFrame#promptbar QPushButton#primary {{ background: {accent}; color: white; border: none; border-radius: 8px;
+    padding: 7px 18px; font-weight: 600; }}
+QFrame#promptbar QPushButton#ghost {{ background: transparent; color: {muted}; border: none; border-radius: 8px;
+    padding: 7px 12px; }}
+QFrame#promptbar QPushButton#ghost:hover {{ background: {hover}; color: {text}; }}
 QPushButton#workspace {{ text-align: left; padding: 6px 8px; border-radius: 8px; color: {text};
     background: {surface2}; border: 1px solid {border}; font-weight: 600; }}
 QPushButton#workspace::menu-indicator {{ subcontrol-position: right center; right: 8px; }}
