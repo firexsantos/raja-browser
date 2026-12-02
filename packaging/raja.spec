@@ -4,15 +4,18 @@
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
 root = Path(SPECPATH).parent
-hidden = ["raja.ff_decrypt"]
+hidden = ["raja.ff_decrypt"] + collect_submodules("yt_dlp.extractor") + collect_submodules("yt_dlp.postprocessor")
+extra_datas = collect_data_files("yt_dlp_ejs") + collect_data_files("imageio_ffmpeg")
 if sys.platform.startswith("linux"):
     hidden += ["secretstorage", "jeepney"]
 
 a = Analysis(
     [str(root / "main.py")],
     pathex=[str(root)],
-    datas=[(str(root / "CHANGELOG.md"), "."), (str(root / "assets"), "assets")],
+    datas=[(str(root / "CHANGELOG.md"), "."), (str(root / "assets"), "assets")] + extra_datas,
     hiddenimports=hidden,
     excludes=["tkinter", "PySide6.Qt3DCore", "PySide6.QtQuick3D", "PySide6.QtCharts",
               "PySide6.QtDataVisualization", "PySide6.QtMultimedia", "PySide6.QtBluetooth",

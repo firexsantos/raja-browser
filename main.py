@@ -12,6 +12,17 @@ def main():
         from raja import __version__
         print(f"{APP_NAME} {__version__}")
         return
+    if "--selftest" in sys.argv:
+        # pemeriksaan komponen (dipakai CI untuk memastikan paket lengkap)
+        from raja import __version__
+        import yt_dlp
+        from yt_dlp.extractor import gen_extractor_classes
+        from raja.video_dl import ffmpeg_path, js_runtimes
+        n = len(list(gen_extractor_classes()))
+        ff = ffmpeg_path()
+        print(f"{APP_NAME} {__version__} | yt-dlp {yt_dlp.version.__version__} ({n} situs) | "
+              f"ffmpeg: {'ada' if ff else 'TIDAK ADA'} | runtime JS: {', '.join(js_runtimes()) or '-'}")
+        sys.exit(0 if n > 100 and ff else 1)
     if len(sys.argv) >= 3 and sys.argv[1] == "--ff-decrypt":
         from raja.ff_decrypt import main as ff_main
         ff_main(sys.argv[2])

@@ -128,6 +128,23 @@ class SettingsDialog(QDialog):
         f.addRow("", upd)
         tabs.addTab(w, "Privasi")
 
+        # --- Fitur bawaan (pengganti ekstensi)
+        w = QWidget(); f = QFormLayout(w)
+        f.addRow(QLabel("Fitur bawaan Raja Browser — pengganti ekstensi populer, tanpa kode pihak ketiga."))
+        ad = d.get("addons", {})
+        self.addon_boxes = {}
+        for key, text in (
+                ("youtube_adblock", "Blokir iklan YouTube (iklan video, banner, popup anti-adblock)"),
+                ("sponsorblock", "Lewati sponsor, promosi, dan ajakan subscribe di YouTube (data SponsorBlock)"),
+                ("cookie_banners", "Tolak / tutup banner persetujuan cookie otomatis"),
+                ("video_speed", "Pengatur kecepatan video di semua situs (tombol S lebih lambat, D lebih cepat, R normal)"),
+                ("video_downloader", "Tombol unduh video di bilah alamat (YouTube, Instagram, TikTok, dan lainnya)")):
+            cb = QCheckBox(text)
+            cb.setChecked(bool(ad.get(key, True)))
+            self.addon_boxes[key] = cb
+            f.addRow("", cb)
+        tabs.addTab(w, "Fitur")
+
         # --- Container & AI
         w = QWidget(); f = QFormLayout(w)
         self.containers = QPlainTextEdit(_kv_text(d["containers"]))
@@ -183,6 +200,7 @@ class SettingsDialog(QDialog):
         d["adblock"].update(enabled=self.adblock.isChecked(),
                             lists=[x.strip() for x in self.lists.toPlainText().splitlines() if x.strip()],
                             allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])
+        d.setdefault("addons", {}).update({k: cb.isChecked() for k, cb in self.addon_boxes.items()})
         d.setdefault("translate", {})["target"] = self.translate.currentData()
         d["privacy"]["dns"] = self.dns.currentData()
         d["privacy"]["dns_custom"] = self.dns_custom.text().strip()

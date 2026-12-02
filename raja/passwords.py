@@ -203,6 +203,9 @@ FORM_JS = r"""
   }
   new QWebChannel(qt.webChannelTransport, function(ch){
     const raja = ch.objects.raja;
+    window.__rajaBridge = raja;                       // dipakai juga oleh fitur bawaan (SponsorBlock)
+    (window.__rajaOnBridge || []).forEach(cb => { try { cb(raja); } catch (e) {} });
+    window.__rajaOnBridge = [];
     window.__rajaFillNew = function(pass){
       const pws = pwFields(); pws.forEach(p => setVal(p, pass)); return pws.length;
     };
@@ -307,6 +310,10 @@ class FormBridge(QObject):
     @Slot()
     def passwordFieldFound(self):
         self.tab.browser.on_password_field(self.tab)
+
+    @Slot(str)
+    def sponsorSegments(self, video_id):
+        self.tab.browser.sponsor.request(self.tab, video_id)
 
     @Slot(float, float, float, float, bool)
     def fieldFocused(self, x, y, w, h, is_new):

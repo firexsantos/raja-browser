@@ -44,8 +44,19 @@ Keaslian file bisa dicek dengan `SHA256SUMS` di halaman rilis.
 - **Tidur tab otomatis**: tab yang tidak dipakai dibekukan lalu dilepas dari RAM
 - **Command palette** (`Ctrl+K`): satu kotak untuk tab, bookmark, riwayat, dan semua perintah
 - **Reader mode** dengan baca suara, **video mengambang**, **terjemahkan halaman**
-- **Simpan PDF** (`Ctrl+S`), **cetak** (`Ctrl+P`), **screenshot halaman penuh** (`Ctrl+Alt+S`)
+- **Simpan PDF** (`Ctrl+S`), **cetak** (`Ctrl+P`)
 - **Bookmark** dengan bilah dan folder, **riwayat** per hari (`Ctrl+H`), **pengelola unduhan** (`Ctrl+J`)
+
+### Fitur bawaan (pengganti ekstensi, tanpa kode pihak ketiga)
+- **Pengunduh video**: YouTube, Instagram, TikTok, Facebook, X, Vimeo, dan 1.700+ situs lain
+  (`Ctrl+Shift+D` atau ikon film di bilah alamat). MP4 hingga 4K atau audio MP3/M4A.
+- **Pemblokir iklan YouTube** dan **lewati sponsor** (SponsorBlock)
+- **Penghilang banner cookie** otomatis
+- **Pengatur kecepatan video** di semua situs: `S` lebih lambat, `D` lebih cepat, `R` normal
+- **Screenshot ala Firefox** (`Ctrl+Shift+X`): pilih area atau seluruh halaman, lalu beri panah,
+  kotak, stabilo, teks, nomor, atau sensor sebelum disalin/disimpan
+
+Semuanya bisa dinyalakan atau dimatikan di Pengaturan → Fitur. Unduh hanya konten yang boleh Anda unduh.
 
 ### Privasi & keamanan
 - **Pemblokir iklan dan pelacak** bawaan (StevenBlack + EasyPrivacy), bisa dimatikan per situs
@@ -98,6 +109,7 @@ Pengaturannya ada di menu ⋮ → **Tentang dan update**.
 | Bookmark | `Ctrl+D` | Riwayat / unduhan | `Ctrl+H` / `Ctrl+J` |
 | Reader mode | `Ctrl+Alt+R` | Isi password | `Ctrl+Shift+L` |
 | Simpan PDF / cetak | `Ctrl+S` / `Ctrl+P` | Pengaturan | `Ctrl+,` |
+| Screenshot | `Ctrl+Shift+X` | Unduh video | `Ctrl+Shift+D` |
 
 ## Untuk pengembang
 
@@ -112,6 +124,9 @@ raja/passwords.py       penyimpanan password + jembatan isi otomatis (QWebChanne
 raja/pw_popup.py        kartu saran password
 raja/importer.py        impor dari browser lain (ff_decrypt.py untuk Firefox)
 raja/sync.py            sinkronisasi terenkripsi
+raja/addons.py          fitur bawaan: iklan YouTube, SponsorBlock, banner cookie, kecepatan video
+raja/video_dl.py        pengunduh video (yt-dlp)
+raja/screenshot.py      screenshot ala Firefox + editor anotasi
 raja/updater.py         pemeriksa & pemasang update
 raja/…                  bookmark, unduhan, riwayat, capture, mini player, palette, tema, ikon
 packaging/              PyInstaller, pembuat .deb, installer Inno Setup

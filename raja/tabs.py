@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QListWidget, QListWidgetItem, 
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
-from . import capture, icons
+from . import icons, screenshot
 from .pip import open_mini_player
 from . import profiles as P
 
@@ -34,6 +34,7 @@ class Tab(QObject):
         self.pinned = False
         self.workspace = None
         self.has_password_form = False
+        self.has_video = False
 
     @property
     def private(self):
@@ -124,7 +125,11 @@ class BrowserView(QWebEngineView):
         menu.addAction("🌐 Terjemahkan halaman", lambda: b.translate_page(self.tab))
         menu.addAction("◫ Buka tab lain berdampingan", b.toggle_split)
         menu.addAction("▶ Video mengambang", lambda: open_mini_player(b, self.tab))
-        menu.addAction("📸 Screenshot halaman penuh", lambda: capture.screenshot_full(b, self.tab))
+        menu.addAction("📸 Ambil screenshot…", lambda: screenshot.start(b, self.tab))
+        if getattr(self.tab, "has_video", False) or req.mediaType().name in ("MediaTypeVideo", "Video"):
+            menu.addAction("🎬 Unduh video ini", lambda: b.download_video(
+                req.mediaUrl().toString() if req.mediaUrl().isValid() and not req.mediaUrl().scheme() == "blob"
+                and req.mediaUrl().toString().startswith("http") else None))
         menu.addAction("📖 Reader mode", lambda: b.open_reader(self.tab))
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.popup(event.globalPos())

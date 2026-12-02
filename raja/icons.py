@@ -54,6 +54,8 @@ PATHS = {
     "columns": '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/>',
     "puzzle": '<path d="M19.44 12.5a2.5 2.5 0 1 0 0-3H18V6a2 2 0 0 0-2-2h-3.5v1.44a2.5 2.5 0 1 1-3 0V4H6a2 2 0 0 0-2 2v3.5h1.44a2.5 2.5 0 1 1 0 3H4V16a2 2 0 0 0 2 2h3.5v-1.44a2.5 2.5 0 1 1 3 0V18H16a2 2 0 0 0 2-2v-3.5z"/>',
     "grid": '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    "film": '<rect x="2" y="3" width="20" height="18" rx="3"/><path d="M10 8.5v7l6-3.5z"/>',
+    "camera": '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
     "globe": '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>'
              '<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
 }

@@ -31,7 +31,9 @@ jobs:
       - name: Bangun .deb
         run: PYTHON=python bash packaging/linux/build_deb.sh
       - name: Uji biner hasil build
-        run: ./dist/raja-browser/raja-browser --version
+        run: |
+          ./dist/raja-browser/raja-browser --version
+          ./dist/raja-browser/raja-browser --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: deb
@@ -52,8 +54,10 @@ jobs:
       - name: Uji biner hasil build
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\raja-browser\raja-browser.exe -ArgumentList '--version' -Wait -PassThru -NoNewWindow
-          if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($arg in @('--version', '--selftest')) {
+            $p = Start-Process -FilePath dist\raja-browser\raja-browser.exe -ArgumentList $arg -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { exit 1 }
+          }
       - name: Installer (Inno Setup)
         shell: pwsh
         run: |

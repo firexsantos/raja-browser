@@ -33,6 +33,9 @@ from .history_dialog import ClearDataDialog, HistoryDialog
 from .passwords import generate_password
 from .pip import open_mini_player
 from .sync import SyncDialog, SyncManager
+from . import screenshot
+from .addons import SponsorBlock
+from .video_dl import VideoDialog, is_supported as video_supported
 from .theme import palette, qpalette, stylesheet
 
 NEWTAB_FILE = DATA_DIR / "newtab.html"
@@ -114,6 +117,7 @@ class MainWindow(QMainWindow):
             self._hook_profile(p)
         config.changed.connect(self.apply_config)
         self._setup_updater()
+        self.sponsor = SponsorBlock()
         self.sync = SyncManager(self)
         self.sync.status.connect(lambda m: self.flash(m, 6000))
         if self.sync.enabled():
@@ -193,6 +197,9 @@ class MainWindow(QMainWindow):
 
         self.btn_key = ib("key", "Isi password tersimpan (Ctrl+Shift+L)", lambda: self.autofill(menu=True))
         self.btn_key.hide()
+        self.btn_video = ib("film", "Unduh video dari halaman ini (Ctrl+Shift+D)", lambda: self.download_video())
+        self.btn_video.hide()
+        self.btn_shot = ib("camera", "Ambil screenshot (Ctrl+Shift+X)", lambda: screenshot.start(self, self.current_tab()))
         self.btn_reader = ib("book", "Reader mode (Ctrl+Alt+R)", lambda: self.open_reader())
         self.btn_star = ib("star", "Bookmark halaman ini (Ctrl+D)", self.bookmark_page)
         self.btn_shield = ib("shield", "Pemblokir iklan dan pelacak", self.shield_menu, text="0")
@@ -395,8 +402,9 @@ class MainWindow(QMainWindow):
             ("-", "", None),
             ("save_pdf", "📄 Simpan sebagai PDF…", lambda: capture.save_pdf(self, self.current_tab())),
             ("print", "🖨 Cetak…", lambda: capture.print_page(self, self.current_tab())),
-            ("screenshot", "📸 Screenshot halaman penuh", lambda: capture.screenshot_full(self, self.current_tab())),
-            ("", "📸 Screenshot area terlihat", lambda: capture.screenshot_visible(self, self.current_tab())),
+            ("screenshot", "📸 Ambil screenshot (pilih area)…", lambda: screenshot.start(self, self.current_tab())),
+            ("screenshot_full", "📸 Screenshot seluruh halaman", lambda: capture.screenshot_full(self, self.current_tab())),
+            ("download_video", "🎬 Unduh video…", lambda: self.download_video()),
             ("-", "", None),
             ("zoom_in", "Perbesar", lambda: self.zoom(0.1)),
             ("zoom_out", "Perkecil", lambda: self.zoom(-0.1)),
@@ -552,7 +560,8 @@ class MainWindow(QMainWindow):
         "settings": "Pengaturan", "toggle_sidebar": "Sembunyikan/tampilkan sidebar tab",
         "home": "Beranda", "site_info": "Info situs & izin", "history": "Riwayat",
         "clear_data": "Hapus data penjelajahan", "save_pdf": "Simpan sebagai PDF", "print": "Cetak",
-        "screenshot": "Screenshot halaman penuh", "screenshot_visible": "Screenshot area terlihat",
+        "screenshot": "Ambil screenshot (pilih area)", "screenshot_full": "Screenshot seluruh halaman",
+        "screenshot_visible": "Screenshot area terlihat", "download_video": "Unduh video",
         "translate": "Terjemahkan halaman (Google)", "translate_ai": "Terjemahkan dengan AI",
         "mini_player": "Video mengambang (mini player)", "split_view": "Split view (berdampingan)",
         "pin_tab": "Sematkan / lepas tab", "tab_search": "Cari tab", "new_workspace": "Workspace baru",
@@ -596,7 +605,9 @@ class MainWindow(QMainWindow):
             "clear_data": self.open_clear_data,
             "save_pdf": lambda: capture.save_pdf(self, self.current_tab()),
             "print": lambda: capture.print_page(self, self.current_tab()),
-            "screenshot": lambda: capture.screenshot_full(self, self.current_tab()),
+            "screenshot": lambda: screenshot.start(self, self.current_tab()),
+            "screenshot_full": lambda: capture.screenshot_full(self, self.current_tab()),
+            "download_video": lambda: self.download_video(),
             "screenshot_visible": lambda: capture.screenshot_visible(self, self.current_tab()),
             "translate": lambda: self.translate_page(),
             "translate_ai": lambda: self.translate_page(ai=True),
@@ -841,6 +852,7 @@ class MainWindow(QMainWindow):
 
     def _on_load_finished(self, tab, ok):
         tab.progress = 100
+        self._check_video(tab)
         tab.refresh_item()
         if tab is self.current_tab():
             self.loadbar.setValue(0)
@@ -870,6 +882,8 @@ class MainWindow(QMainWindow):
                                          fill=self.palette_colors["accent"] if marked else "none"))
         self.btn_star.setToolTip("Edit bookmark (Ctrl+D)" if marked else "Bookmark halaman ini (Ctrl+D)")
         self.btn_key.setVisible(tab.has_password_form)
+        self.btn_video.setVisible(bool(getattr(tab, "has_video", False))
+                                  and self.config.get("addons.video_downloader", True))
         url = tab.current_url()
         if not self.urlbar.hasFocus() or not self.urlbar.isModified():
             text = "" if url == self.newtab_url() else url.toDisplayString()
@@ -887,6 +901,46 @@ class MainWindow(QMainWindow):
             self.btn_back.setEnabled(h.canGoBack())
             self.btn_fwd.setEnabled(h.canGoForward())
         self._update_shield()
+
+    # =========================================================== video
+    def _check_video(self, tab):
+        """Tampilkan tombol unduh video bila situs didukung atau halaman berisi video."""
+        tab.has_video = False
+        if not self.config.get("addons.video_downloader", True) or tab.view is None or tab.html is not None:
+            if tab is self.current_tab():
+                self.btn_video.hide()
+            return
+        url = tab.current_url()
+        if url.scheme() not in ("http", "https"):
+            if tab is self.current_tab():
+                self.btn_video.hide()
+            return
+        if video_supported(url):
+            tab.has_video = True
+            if tab is self.current_tab():
+                self.btn_video.show()
+            return
+
+        def got(res, t=tab):
+            t.has_video = bool(res)
+            if t is self.current_tab():
+                self.btn_video.setVisible(t.has_video)
+        tab.view.page().runJavaScript(
+            "!![...document.querySelectorAll('video')].find(v => v.currentSrc && !v.currentSrc.startsWith('blob:') "
+            "|| v.clientWidth > 200)", 0, got)
+
+    def download_video(self, url=None):
+        tab = self.current_tab()
+        if url is None:
+            if tab is None:
+                return
+            url = tab.current_url().toString()
+        if not url.startswith(("http://", "https://")):
+            self.flash("Buka halaman video terlebih dahulu")
+            return
+        dlg = VideoDialog(self, url)
+        self._video_dialogs = [d for d in getattr(self, "_video_dialogs", []) if d.isVisible()] + [dlg]
+        dlg.show()
 
     # =========================================================== workspace
     def workspaces(self):

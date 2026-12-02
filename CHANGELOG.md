@@ -2,6 +2,23 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Fitur bawaan pengganti ekstensi** (tanpa kode pihak ketiga, bisa diatur di Pengaturan → Fitur):
+  - **Pengunduh video** (yt-dlp): YouTube, Instagram, TikTok, Facebook, X, Vimeo, dan 1.700+ situs lain.
+    Pilihan MP4 kompatibel (H.264) hingga 1080p, kualitas tertinggi hingga 4K, atau audio MP3/M4A.
+    Tombol film di bilah alamat, klik kanan "Unduh video ini", atau `Ctrl+Shift+D`.
+  - **Pemblokir iklan YouTube**: data iklan dihapus dari respons pemutar, iklan yang lolos dilewati,
+    banner/iklan feed disembunyikan, popup anti-adblock ditutup.
+  - **Lewati sponsor YouTube** memakai data SponsorBlock (privat: hanya awalan hash ID video yang dikirim).
+  - **Penghilang banner cookie**: menolak atau menutup popup persetujuan cookie otomatis.
+  - **Pengatur kecepatan video** di semua situs: S lebih lambat, D lebih cepat, R normal.
+- **Screenshot ala Firefox** (`Ctrl+Shift+X` atau ikon kamera): pilih area, area terlihat, atau seluruh
+  halaman, lalu **edit** dengan panah, kotak, elips, garis, pena, stabilo, teks, nomor urut,
+  sensor/pikselasi, dan potong. Undo/redo, salin, atau simpan.
+- Mode `--selftest` untuk memeriksa kelengkapan paket.
+
 ## [0.5.5] - 2026-12-02
 
 ### Diubah

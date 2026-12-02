@@ -93,6 +93,8 @@ class ProfileManager(QObject):
         if name != AI:
             from .passwords import form_script
             p.scripts().insert(form_script())
+            from . import addons
+            addons.install(p, self.config)
         self.profile_created.emit(p)
         return p
 
@@ -123,8 +125,11 @@ class ProfileManager(QObject):
 
     # ---------- pengaturan dinamis ----------
     def apply_settings(self):
+        from . import addons
         for name, p in self._profiles.items():
             self._apply_one(name, p)
+            if name != AI:
+                addons.install(p, self.config)
 
     def _apply_one(self, name, p):
         dark = bool(self.config.get("theme.force_dark_web", False))

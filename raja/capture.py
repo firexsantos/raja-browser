@@ -74,17 +74,20 @@ def print_page(browser, tab):
 
 
 def screenshot_visible(browser, tab):
+    """Area terlihat → langsung ke editor anotasi."""
     if tab is None or tab.view is None:
         return
-    _finish(browser, tab, tab.view.grab().toImage())
+    from .screenshot import open_editor
+    open_editor(browser, tab.view.grab().toImage(), tab.title)
 
 
 class FullPageShot(QObject):
     """Gulir halaman sedikit demi sedikit, ambil gambar tiap layar, lalu jahit jadi satu."""
 
-    def __init__(self, browser, tab):
+    def __init__(self, browser, tab, on_done=None):
         super().__init__(browser)
         self.browser, self.tab, self.view = browser, tab, tab.view
+        self.on_done = on_done
         self.page = self.view.page()
         self.parts = []
         self.start()
@@ -133,13 +136,18 @@ class FullPageShot(QObject):
         for y, img in self.parts:
             p.drawImage(QPoint(0, int(y * scale)), img)
         p.end()
-        _finish(self.browser, self.tab, out)
+        if self.on_done:
+            self.on_done(out)
+        else:
+            _finish(self.browser, self.tab, out)
         self.deleteLater()
 
 
 def screenshot_full(browser, tab):
+    """Seluruh halaman → editor anotasi."""
     if tab is not None and tab.view is not None:
-        FullPageShot(browser, tab)
+        from .screenshot import open_editor
+        FullPageShot(browser, tab, on_done=lambda img: open_editor(browser, img, tab.title))
 
 
 def _finish(browser, tab, image):
