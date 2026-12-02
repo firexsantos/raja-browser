@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.4.0] - 2026-12-02
 
 ### Diubah
 - Tampilan bagian atas dirombak: bilah alamat menyatu (kapsul) dengan ikon keamanan, domain
