@@ -2,6 +2,23 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Fitur pengembang** (menu ⋮ → Pengembang):
+  - Lihat sumber halaman `Ctrl+U`, pilih elemen `Ctrl+Shift+C`, Console `Ctrl+Shift+J`,
+    DevTools `F12` / `Ctrl+Shift+I`; panel Network dan Application langsung dari menu.
+  - DevTools bisa ditempel di bawah, di kanan, atau dibuka sebagai jendela terpisah, dengan tombol
+    cepat Elements / Console / Network / Sources / Application.
+  - **Mode responsif** `Ctrl+Shift+M`: pratinjau ukuran iPhone, Samsung, Pixel, iPad, laptop, atau ukuran
+    bebas, dengan tombol putar potret/lanskap.
+  - Muat ulang tanpa cache `Ctrl+Shift+R` / `Ctrl+F5`, matikan JavaScript per tab, matikan cache HTTP.
+  - **Penampil JSON**: file JSON tampil sebagai pohon berwarna (Pohon / Rapi / Mentah, salin, saring kunci).
+  - Port remote debugging (Pengaturan → Performa) untuk Chrome DevTools eksternal, Playwright, atau Puppeteer.
+
+### Diperbaiki
+- Tombol tutup (✕) tab kini selalu terlihat. Pada tab yang disematkan, tombol muncul saat kursor di atasnya.
+
 ## [0.6.0] - 2026-12-02
 
 ### Ditambahkan

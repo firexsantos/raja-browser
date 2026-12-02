@@ -90,6 +90,13 @@ class SettingsDialog(QDialog):
         f.addRow(QLabel("0 = nonaktif. Tab yang memutar audio tidak dibekukan."))
         self.flags = QLineEdit(d["performance"]["chromium_flags"])
         f.addRow("Flag Chromium*", self.flags)
+        self.rdp = QSpinBox(minimum=0, maximum=65535, value=int(d["performance"].get("remote_debugging_port", 0)))
+        self.rdp.setSpecialValueText("mati")
+        self.rdp.setToolTip("Untuk Chrome DevTools eksternal, Playwright, atau Puppeteer (hanya dari komputer ini)")
+        f.addRow("Port remote debugging*", self.rdp)
+        self.json_view = QCheckBox("Tampilkan file JSON sebagai pohon yang rapi (penampil JSON)")
+        self.json_view.setChecked(bool(d.get("devtools", {}).get("json_viewer", True)))
+        f.addRow("", self.json_view)
         f.addRow(QLabel("* berlaku setelah browser dibuka ulang"))
         tabs.addTab(w, "Performa")
 
@@ -197,6 +204,8 @@ class SettingsDialog(QDialog):
         d["theme"].update(mode=self.mode.currentText(), accent=self.accent,
                           force_dark_web=self.force_dark.isChecked())
         d["performance"]["chromium_flags"] = self.flags.text().strip()
+        d["performance"]["remote_debugging_port"] = self.rdp.value()
+        d.setdefault("devtools", {})["json_viewer"] = self.json_view.isChecked()
         d["adblock"].update(enabled=self.adblock.isChecked(),
                             lists=[x.strip() for x in self.lists.toPlainText().splitlines() if x.strip()],
                             allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])

@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QH
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 from PySide6.QtWebEngineCore import QWebEnginePage
-from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebChannel import QWebChannel
 
 from . import icons, js
@@ -350,13 +349,9 @@ class MainWindow(QMainWindow):
         self.ai_dock.hide()
         self.ai_dock.visibilityChanged.connect(self.btn_ai.setChecked)
 
-        self.dev_view = None
-        self.dev_dock = QDockWidget("DevTools", self)
-        self.dev_dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable
-                                  | QDockWidget.DockWidgetFeature.DockWidgetMovable)
-        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.dev_dock)
-        self.dev_dock.hide()
-        self.dev_dock.visibilityChanged.connect(self._on_devtools_visibility)
+        from .devtools import DevTools
+        self.devtools = DevTools(self)
+        self.dev_dock = self.devtools.dock
 
         # --- status bar
         sb = self.statusBar()
@@ -411,6 +406,21 @@ class MainWindow(QMainWindow):
             ("zoom_reset", "Reset zoom", lambda: self.zoom(0)),
             ("fullscreen", "Layar penuh", self.toggle_fullscreen),
         ])
+        sub("Pengembang", [
+            ("devtools", "🛠 DevTools", self.toggle_devtools),
+            ("inspect", "Pilih elemen untuk diperiksa", lambda: self.devtools.pick_element()),
+            ("console", "Console JavaScript", lambda: self.devtools.show_panel("console")),
+            ("", "Network (lalu lintas jaringan)", lambda: self.devtools.show_panel("network")),
+            ("", "Application (cookie, storage)", lambda: self.devtools.show_panel("resources")),
+            ("-", "", None),
+            ("view_source", "Lihat sumber halaman", lambda: self.devtools.view_source(self.current_tab())),
+            ("responsive", "📱 Mode responsif (ukuran perangkat)", lambda: self.devtools.toggle_responsive()),
+            ("hard_reload", "Muat ulang tanpa cache", lambda: self.devtools.hard_reload(self.current_tab())),
+            ("toggle_js", "Matikan / nyalakan JavaScript (tab ini)", lambda: self.devtools.toggle_js(self.current_tab())),
+            ("toggle_cache", "Matikan / nyalakan cache HTTP", lambda: self.devtools.toggle_cache(self.current_tab())),
+            ("", "Salin URL halaman", lambda: QApplication.clipboard().setText(
+                self.current_tab().current_url().toString()) if self.current_tab() else None),
+        ])
         sub("Tab dan workspace", [
             ("pin_tab", "📌 Sematkan / lepas tab ini", lambda: self.toggle_pin(self.current_tab())),
             ("tab_search", "Cari tab", self.focus_tab_search),
@@ -430,7 +440,6 @@ class MainWindow(QMainWindow):
             ("import", "Impor dari Chrome/Firefox…", self.open_import),
             ("clear_data", "🧹 Hapus data penjelajahan…", self.open_clear_data),
             ("-", "", None),
-            ("devtools", "🛠 DevTools", self.toggle_devtools),
             ("ai_send_page", "🤖 Kirim halaman ke AI", lambda: self.ai_send_page()),
             ("", "Perbarui daftar blokir", lambda: (self.adblocker.maybe_update(force=True),
                                                    self.flash("Mengunduh daftar blokir…"))),
@@ -558,7 +567,11 @@ class MainWindow(QMainWindow):
         "zoom_reset": "Reset zoom", "devtools": "DevTools", "reader": "Reader mode",
         "ai_panel": "Panel AI", "ai_send_page": "Kirim halaman ke AI", "fullscreen": "Layar penuh",
         "settings": "Pengaturan", "toggle_sidebar": "Sembunyikan/tampilkan sidebar tab",
-        "home": "Beranda", "site_info": "Info situs & izin", "history": "Riwayat",
+        "home": "Beranda", "site_info": "Info situs & izin", "devtools_alt": "DevTools",
+        "inspect": "Pilih elemen (Inspect)", "console": "Console JavaScript", "network": "Panel Network",
+        "view_source": "Lihat sumber halaman", "responsive": "Mode responsif", "hard_reload": "Muat ulang tanpa cache",
+        "hard_reload_alt": "Muat ulang tanpa cache", "toggle_js": "Matikan/nyalakan JavaScript",
+        "toggle_cache": "Matikan/nyalakan cache HTTP", "history": "Riwayat",
         "clear_data": "Hapus data penjelajahan", "save_pdf": "Simpan sebagai PDF", "print": "Cetak",
         "screenshot": "Ambil screenshot (pilih area)", "screenshot_full": "Screenshot seluruh halaman",
         "screenshot_visible": "Screenshot area terlihat", "download_video": "Unduh video",
@@ -601,6 +614,16 @@ class MainWindow(QMainWindow):
             "settings": self.open_settings,
             "toggle_sidebar": self.toggle_sidebar,
             "home": lambda: self.navigate(self.home_url()),
+            "devtools_alt": self.toggle_devtools,
+            "inspect": lambda: self.devtools.pick_element(),
+            "console": lambda: self.devtools.show_panel("console"),
+            "network": lambda: self.devtools.show_panel("network"),
+            "view_source": lambda: self.devtools.view_source(self.current_tab()),
+            "responsive": lambda: self.devtools.toggle_responsive(),
+            "hard_reload": lambda: self.devtools.hard_reload(self.current_tab()),
+            "hard_reload_alt": lambda: self.devtools.hard_reload(self.current_tab()),
+            "toggle_js": lambda: self.devtools.toggle_js(self.current_tab()),
+            "toggle_cache": lambda: self.devtools.toggle_cache(self.current_tab()),
             "history": self.open_history,
             "clear_data": self.open_clear_data,
             "save_pdf": lambda: capture.save_pdf(self, self.current_tab()),
@@ -729,8 +752,7 @@ class MainWindow(QMainWindow):
         self.tablist.takeItem(self.tablist.row(tab.item))
         tab.item = None
         if tab.view is not None:
-            if self.dev_view is not None and tab.view.page().devToolsPage() is self.dev_view.page():
-                tab.view.page().setDevToolsPage(None)
+            self.devtools.unlink_page(tab.view.page())
             self.stack.removeWidget(tab.view)
             tab.view.deleteLater()
             tab.view = None
@@ -815,8 +837,10 @@ class MainWindow(QMainWindow):
         self.update_urlbar()
         self.loadbar.setValue(tab.progress if tab.progress < 100 else 0)
         self.setWindowTitle(f"{tab.title or 'Tab Baru'} — {APP_NAME}")
-        if self.dev_dock.isVisible():
-            self._link_devtools(tab)
+        if self.devtools.is_visible():
+            self.devtools.link(tab)
+        if self.devtools.responsive is not None:
+            QTimer.singleShot(0, self.devtools.responsive.apply)
         if self.findbar.isVisible():
             self.find(self.find_edit.text())
         self.update_stats()
@@ -1448,42 +1472,13 @@ class MainWindow(QMainWindow):
 
     # =========================================================== DevTools
     def toggle_devtools(self):
-        if self.dev_dock.isVisible():
-            self.dev_dock.hide()
-        else:
-            self.show_devtools()
+        self.devtools.toggle()
 
     def show_devtools(self):
-        if self.dev_view is None:
-            self.dev_view = QWebEngineView()
-            self.dev_dock.setWidget(self.dev_view)
-        self.dev_dock.show()
-        self._link_devtools(self.current_tab())
-
-    def _link_devtools(self, tab):
-        if tab is None or self.dev_view is None:
-            return
-        view = tab.ensure_view()
-        if view.page().devToolsPage() is not self.dev_view.page():
-            self.dev_view.page().setInspectedPage(view.page())
-
-    def _on_devtools_visibility(self, visible):
-        if not visible and self.dev_view is not None:
-            self.dev_view.page().setInspectedPage(None)
+        self.devtools.show()
 
     def inspect(self, tab):
-        if self._inspecting:
-            return
-        if not self.dev_dock.isVisible():
-            self.show_devtools()
-            self._inspecting = True
-
-            def again():
-                if tab.view is not None:
-                    tab.view.page().triggerAction(QWebEnginePage.WebAction.InspectElement)
-                self._inspecting = False
-
-            QTimer.singleShot(300, again)
+        self.devtools.inspect(tab)
 
     # =========================================================== layar penuh, izin, unduhan
     def toggle_sidebar(self):

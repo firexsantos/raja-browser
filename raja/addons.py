@@ -261,6 +261,9 @@ def install(profile, config):
         col.insert(_script("cookies", COOKIE_BANNERS, APP, P.DocumentReady, subframes=True))
     if enabled(config, "video_speed"):
         col.insert(_script("speed", VIDEO_SPEED, APP, P.DocumentReady))
+    if config.get("devtools.json_viewer", True):
+        from .devtools import json_viewer_script
+        col.insert(json_viewer_script())
 
 
 class SponsorBlock(QObject):

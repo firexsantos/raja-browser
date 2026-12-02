@@ -58,6 +58,13 @@ Keaslian file bisa dicek dengan `SHA256SUMS` di halaman rilis.
 
 Semuanya bisa dinyalakan atau dimatikan di Pengaturan → Fitur. Unduh hanya konten yang boleh Anda unduh.
 
+### Untuk pengembang
+- **DevTools** (`F12`), **pilih elemen** (`Ctrl+Shift+C`), **Console** (`Ctrl+Shift+J`), **lihat sumber** (`Ctrl+U`)
+- DevTools bisa ditempel di bawah, di kanan, atau di jendela terpisah
+- **Mode responsif** (`Ctrl+Shift+M`): pratinjau ukuran HP, tablet, dan laptop
+- Muat ulang tanpa cache (`Ctrl+Shift+R`), matikan JavaScript atau cache, **penampil JSON** bawaan
+- Port remote debugging untuk Playwright / Puppeteer / Chrome DevTools eksternal
+
 ### Privasi & keamanan
 - **Pemblokir iklan dan pelacak** bawaan (StevenBlack + EasyPrivacy), bisa dimatikan per situs
 - **Container tabs**: login terpisah per container (Pribadi, Kerja, Belanja, Bank) dan **tab privat**
@@ -110,6 +117,8 @@ Pengaturannya ada di menu ⋮ → **Tentang dan update**.
 | Reader mode | `Ctrl+Alt+R` | Isi password | `Ctrl+Shift+L` |
 | Simpan PDF / cetak | `Ctrl+S` / `Ctrl+P` | Pengaturan | `Ctrl+,` |
 | Screenshot | `Ctrl+Shift+X` | Unduh video | `Ctrl+Shift+D` |
+| DevTools / pilih elemen | `F12` / `Ctrl+Shift+C` | Lihat sumber | `Ctrl+U` |
+| Console | `Ctrl+Shift+J` | Mode responsif | `Ctrl+Shift+M` |
 
 ## Untuk pengembang
 
@@ -127,6 +136,7 @@ raja/sync.py            sinkronisasi terenkripsi
 raja/addons.py          fitur bawaan: iklan YouTube, SponsorBlock, banner cookie, kecepatan video
 raja/video_dl.py        pengunduh video (yt-dlp)
 raja/screenshot.py      screenshot ala Firefox + editor anotasi
+raja/devtools.py        DevTools, mode responsif, penampil JSON
 raja/updater.py         pemeriksa & pemasang update
 raja/…                  bookmark, unduhan, riwayat, capture, mini player, palette, tema, ikon
 packaging/              PyInstaller, pembuat .deb, installer Inno Setup

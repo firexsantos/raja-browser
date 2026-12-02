@@ -82,6 +82,7 @@ DEFAULTS = {
     "downloads": {"directory": "", "ask_location": False},
     "passwords": {"enabled": True, "autofill": True, "never": [], "generate_length": 20,
                   "suggest_related": False},
+    "devtools": {"dock": "bottom", "json_viewer": True},
     "addons": {"youtube_adblock": True, "sponsorblock": True, "cookie_banners": True, "video_speed": True,
                "video_downloader": True},
     "workspaces": {"list": ["Umum"], "current": "Umum", "always_show": False},
@@ -94,6 +95,7 @@ DEFAULTS = {
         # Diterapkan saat start-up. --process-per-site menghemat RAM untuk
         # banyak tab dari situs yang sama.
         "chromium_flags": "--process-per-site --enable-gpu-rasterization",
+        "remote_debugging_port": 0,
     },
     "shortcuts": {
         "new_tab": "Ctrl+T",
@@ -111,6 +113,16 @@ DEFAULTS = {
         "zoom_out": "Ctrl+-",
         "zoom_reset": "Ctrl+0",
         "devtools": "F12",
+        "devtools_alt": "Ctrl+Shift+I",
+        "inspect": "Ctrl+Shift+C",
+        "console": "Ctrl+Shift+J",
+        "network": "",
+        "view_source": "Ctrl+U",
+        "responsive": "Ctrl+Shift+M",
+        "hard_reload": "Ctrl+Shift+R",
+        "hard_reload_alt": "Ctrl+F5",
+        "toggle_js": "",
+        "toggle_cache": "",
         "reader": "Ctrl+Alt+R",
         "ai_panel": "Ctrl+Shift+A",
         "ai_send_page": "Ctrl+Shift+S",

@@ -202,7 +202,8 @@ class TabDelegate(QStyledItemDelegate):
         if tab.pinned:
             badges.append("pin")
 
-        show_close = (hovered or selected) and not tab.pinned
+        # tombol tutup selalu terlihat; tab yang disematkan hanya saat kursor di atasnya
+        show_close = hovered or not tab.pinned
         right = r.right() - (30 if show_close else 8)
         for name in reversed(badges):
             pm = icons.pixmap(name, pal["muted"], 14)
@@ -222,7 +223,11 @@ class TabDelegate(QStyledItemDelegate):
 
         if show_close:
             cr = self.close_rect(r)
-            painter.setPen(QPen(QColor(pal["muted"]), 1.6))
+            if hovered:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(pal["border"]))
+                painter.drawRoundedRect(cr, 6, 6)
+            painter.setPen(QPen(QColor(pal["text"] if (hovered or selected) else pal["muted"]), 1.6))
             m = 6
             painter.drawLine(cr.left() + m, cr.top() + m, cr.right() - m, cr.bottom() - m)
             painter.drawLine(cr.right() - m, cr.top() + m, cr.left() + m, cr.bottom() - m)
@@ -301,7 +306,7 @@ class TabList(QListWidget):
             if e.button() == Qt.MouseButton.MiddleButton and not tab.pinned:
                 self.browser.close_tab(tab)
                 return
-            if e.button() == Qt.MouseButton.LeftButton and not tab.pinned:
+            if e.button() == Qt.MouseButton.LeftButton:
                 r = self.visualItemRect(item).adjusted(4, 2, -4, -2)
                 if self.delegate.close_rect(r).contains(e.position().toPoint()):
                     self.browser.close_tab(tab)

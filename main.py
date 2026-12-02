@@ -34,6 +34,9 @@ def main():
         ensure()
     except Exception:
         pass
+    port = int(raw.get("performance", {}).get("remote_debugging_port", 0) or 0)
+    if port > 0:   # Chrome DevTools eksternal / Playwright / Puppeteer: http://127.0.0.1:<port>
+        os.environ.setdefault("QTWEBENGINE_REMOTE_DEBUGGING", f"127.0.0.1:{port}")
     flags = raw.get("performance", {}).get("chromium_flags", "")
     if flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
