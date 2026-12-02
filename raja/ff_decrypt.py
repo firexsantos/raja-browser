@@ -17,6 +17,15 @@ class SECItem(ctypes.Structure):
 
 
 def load_nss():
+    if sys.platform == "win32":
+        import os
+        for d in (os.environ.get("ProgramFiles", r"C:\Program Files") + r"\Mozilla Firefox",
+                  os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)") + r"\Mozilla Firefox"):
+            if Path(d, "nss3.dll").exists():
+                os.add_dll_directory(d)
+                os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+                return ctypes.CDLL(str(Path(d, "nss3.dll")))
+        raise RuntimeError("Firefox (nss3.dll) tidak ditemukan di Program Files")
     names = [ctypes.util.find_library("nss3"), "libnss3.so", "/usr/lib/x86_64-linux-gnu/libnss3.so",
              "/usr/lib64/libnss3.so", "/usr/lib/libnss3.so"]
     for n in names:

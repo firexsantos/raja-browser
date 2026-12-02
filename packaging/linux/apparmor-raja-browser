@@ -1,0 +1,9 @@
+# Ubuntu 23.10+ membatasi user namespace untuk aplikasi yang tidak dikenal; sandbox
+# Chromium (QtWebEngine) membutuhkannya. Profil ini sama pola dengan milik Chrome.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile raja-browser /opt/raja-browser/{raja-browser,_internal/**} flags=(unconfined) {
+  userns,
+  include if exists <local/raja-browser>
+}

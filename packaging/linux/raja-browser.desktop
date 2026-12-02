@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Raja Browser
+GenericName=Browser Web
+Comment=Browser ringan: Chromium + privasi ala Firefox + panel AI
+Exec=/usr/bin/raja-browser %U
+Icon=raja-browser
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=raja-browser
+Actions=new-private;
+
+[Desktop Action new-private]
+Name=Jendela baru
+Exec=/usr/bin/raja-browser

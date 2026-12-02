@@ -5,6 +5,7 @@ sedang berjalan); file asli tidak pernah diubah.
 """
 import configparser
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -34,6 +35,18 @@ FIREFOX_ROOTS = [
     "snap/firefox/common/.mozilla/firefox",
     ".var/app/org.mozilla.firefox/.mozilla/firefox",
 ]
+
+if sys.platform == "win32":
+    _LOCAL = os.environ.get("LOCALAPPDATA", str(HOME / "AppData" / "Local"))
+    _ROAMING = os.environ.get("APPDATA", str(HOME / "AppData" / "Roaming"))
+    CHROMIUMS = [
+        ("Google Chrome", f"{_LOCAL}/Google/Chrome/User Data", "chrome"),
+        ("Chromium", f"{_LOCAL}/Chromium/User Data", "chromium"),
+        ("Brave", f"{_LOCAL}/BraveSoftware/Brave-Browser/User Data", "brave"),
+        ("Microsoft Edge", f"{_LOCAL}/Microsoft/Edge/User Data", "edge"),
+        ("Vivaldi", f"{_LOCAL}/Vivaldi/User Data", "vivaldi"),
+    ]
+    FIREFOX_ROOTS = [f"{_ROAMING}/Mozilla/Firefox"]
 
 
 @dataclass
@@ -224,16 +237,21 @@ def chrome_decrypt(blob, secrets, db_version=0):
 def import_passwords(src):
     """Mengembalikan (list[(host, user, password)], pesan_error_atau_None)."""
     if src.kind == "firefox":
-        script = Path(__file__).with_name("ff_decrypt.py")
+        if getattr(sys, "frozen", False):   # versi terkompilasi: exe yang sama dalam mode khusus
+            cmd = [sys.executable, "--ff-decrypt", str(src.path)]
+        else:
+            cmd = [sys.executable, "-I", str(Path(__file__).with_name("ff_decrypt.py")), str(src.path)]
         try:
-            r = subprocess.run([sys.executable, "-I", str(script), str(src.path)],
-                               capture_output=True, text=True, timeout=60)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             data = json.loads(r.stdout or "{}")
         except (subprocess.SubprocessError, ValueError) as e:
             return [], f"Gagal membaca password Firefox: {e}"
         items = [(_host(x["url"]) or x["url"], x["username"], x["password"]) for x in data.get("logins", [])]
         return items, data.get("error")
 
+    if sys.platform == "win32":
+        return [], ("impor password dari Chrome/Edge di Windows belum didukung (dilindungi enkripsi "
+                    "khusus Windows); ekspor ke CSV dari browser asal lalu tambahkan manual")
     db = src.path / "Login Data"
     if not db.exists():
         return [], None

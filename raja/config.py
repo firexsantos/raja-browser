@@ -79,6 +79,8 @@ DEFAULTS = {
     "bookmarks": {"show_bar": True},
     "downloads": {"directory": "", "ask_location": False},
     "passwords": {"enabled": True, "autofill": True, "never": []},
+    "update": {"check": True, "auto_download": True, "install_on_exit": True,
+               "repo": "", "skip_version": ""},
     "performance": {
         # Diterapkan saat start-up. --process-per-site menghemat RAM untuk
         # banyak tab dari situs yang sama.
@@ -114,6 +116,7 @@ DEFAULTS = {
         "autofill": "Ctrl+Shift+L",
         "passwords": "",
         "import": "",
+        "about": "",
     },
 }
 

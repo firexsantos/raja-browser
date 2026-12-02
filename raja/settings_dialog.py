@@ -87,12 +87,12 @@ class SettingsDialog(QDialog):
 
         # --- Privasi
         w = QWidget(); f = QFormLayout(w)
-        self.adblock = QCheckBox("Blokir iklan & pelacak"); self.adblock.setChecked(d["adblock"]["enabled"])
+        self.adblock = QCheckBox("Blokir iklan dan pelacak"); self.adblock.setChecked(d["adblock"]["enabled"])
         f.addRow("", self.adblock)
         self.cookies = QCheckBox("Blokir cookie pihak ketiga")
         self.cookies.setChecked(d["privacy"]["block_third_party_cookies"])
         f.addRow("", self.cookies)
-        self.dnt = QCheckBox("Kirim Do-Not-Track & Global Privacy Control")
+        self.dnt = QCheckBox("Kirim Do-Not-Track dan Global Privacy Control")
         self.dnt.setChecked(d["privacy"]["do_not_track"])
         f.addRow("", self.dnt)
         self.strip = QCheckBox("Hapus parameter pelacak dari URL (utm_, fbclid, gclid…)")

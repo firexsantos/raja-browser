@@ -1,0 +1,90 @@
+name: Rilis
+
+# Jalan otomatis saat tag versi (mis. v0.3.0) di-push, atau manual dari tab Actions.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Paket .deb
+    runs-on: ubuntu-22.04   # glibc lebih lama = kompatibel dengan lebih banyak distro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libxkbcommon-x11-0 libxcb-cursor0 libegl1 libnss3
+          pip install -r requirements.txt pyinstaller
+      - name: Cek versi cocok dengan tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(python -c 'import raja;print(raja.__version__)')" = "${GITHUB_REF_NAME}"
+      - name: Uji
+        run: python tests/test_importer.py
+      - name: Bangun .deb
+        run: PYTHON=python bash packaging/linux/build_deb.sh
+      - name: Uji biner hasil build
+        run: ./dist/raja-browser/raja-browser --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+
+  windows:
+    name: Installer .exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: pip install -r requirements.txt pyinstaller
+      - name: PyInstaller
+        run: python -m PyInstaller packaging/raja.spec --noconfirm --clean --distpath dist --workpath build
+      - name: Uji biner hasil build
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\raja-browser\raja-browser.exe -ArgumentList '--version' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = python -c "import raja;print(raja.__version__)"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc "/DAppVersion=$ver" packaging\windows\raja.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: dist/*-setup.exe
+
+  release:
+    name: Terbitkan rilis
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksum
+        run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Buat GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/changelog_section.py "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --title "Raja Browser ${GITHUB_REF_NAME}" --notes-file notes.md

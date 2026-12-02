@@ -7,6 +7,16 @@ from raja.config import APP_ID, APP_NAME, load_raw
 
 
 def main():
+    # Mode khusus (dipakai versi terkompilasi & build CI) — tanpa membuka jendela
+    if "--version" in sys.argv:
+        from raja import __version__
+        print(f"{APP_NAME} {__version__}")
+        return
+    if len(sys.argv) >= 3 and sys.argv[1] == "--ff-decrypt":
+        from raja.ff_decrypt import main as ff_main
+        ff_main(sys.argv[2])
+        return
+
     raw = load_raw()
     flags = raw.get("performance", {}).get("chromium_flags", "")
     if flags:
@@ -23,7 +33,8 @@ def main():
     QApplication.setApplicationName(APP_ID)
     QApplication.setDesktopFileName(APP_ID)
     app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon.fromTheme("web-browser"))
+    from raja import resource_path
+    app.setWindowIcon(QIcon(str(resource_path("assets", "raja.png"))))
 
     from raja.adblock import AdBlocker
     from raja.config import Config

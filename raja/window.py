@@ -19,6 +19,9 @@ from . import profiles as P
 from .ai_panel import AIPanel
 from .bookmarks import BookmarkBar, BookmarkDialog, BookmarkManager, Bookmarks
 from .downloads import DownloadManager, DownloadsDialog
+from . import __version__
+from .about import AboutDialog
+from .updater import Updater
 from .passwords import WORLD, FormBridge, PasswordManager, PasswordStore, fill_js
 from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
@@ -102,6 +105,7 @@ class MainWindow(QMainWindow):
         for p in profiles.all().values():
             self._hook_profile(p)
         config.changed.connect(self.apply_config)
+        self._setup_updater()
         self.bookmarks.changed.connect(lambda: (self.update_urlbar(), self._refresh_completer()))
         self.downloads.changed.connect(self._update_dl_button)
         self._refresh_completer()
@@ -197,6 +201,25 @@ class MainWindow(QMainWindow):
             pb.addWidget(b)
         self.promptbar.hide()
         v.addWidget(self.promptbar)
+
+        # bilah notifikasi update
+        self.updatebar = QWidget(objectName="findbar")
+        ub = QHBoxLayout(self.updatebar)
+        ub.setContentsMargins(12, 6, 12, 6)
+        self.update_lbl = QLabel()
+        ub.addWidget(self.update_lbl, 1)
+        self.btn_upd_notes = QToolButton(text="Apa yang baru?")
+        self.btn_upd_notes.clicked.connect(self.open_about)
+        self.btn_upd_install = QToolButton(text="Pasang sekarang")
+        self.btn_upd_install.clicked.connect(self.install_update)
+        self.btn_upd_later = QToolButton(text="Nanti")
+        self.btn_upd_later.clicked.connect(self.updatebar.hide)
+        self.btn_upd_skip = QToolButton(text="Lewati versi ini")
+        self.btn_upd_skip.clicked.connect(self._skip_update)
+        for b in (self.btn_upd_notes, self.btn_upd_install, self.btn_upd_later, self.btn_upd_skip):
+            ub.addWidget(b)
+        self.updatebar.hide()
+        v.addWidget(self.updatebar)
 
         self.loadbar = QProgressBar(objectName="loadbar", textVisible=False, maximumHeight=2)
         self.loadbar.setRange(0, 100)
@@ -299,6 +322,7 @@ class MainWindow(QMainWindow):
         add("passwords", "Password", self.open_passwords)
         add("import", "Impor dari Chrome/Firefox…", self.open_import)
         add("settings", "⚙ Pengaturan", self.open_settings)
+        add("about", f"Tentang & update (v{__version__})", self.open_about)
         m.addSeparator()
         m.addAction("Keluar", self.close)
         return m
@@ -335,6 +359,7 @@ class MainWindow(QMainWindow):
         if vertical:
             self.splitter.setOrientation(Qt.Orientation.Horizontal)
             self.side_layout.setDirection(QVBoxLayout.Direction.TopToBottom)
+            self.sidebar.setMinimumHeight(0)
             self.sidebar.setMaximumHeight(16777215)
             self.sidebar.setMinimumWidth(140)
             self.sidebar.setMaximumWidth(480)
@@ -345,6 +370,7 @@ class MainWindow(QMainWindow):
             self.sidebar.setMinimumWidth(0)
             self.sidebar.setMaximumWidth(16777215)
             self.sidebar.setFixedHeight(42)
+            self.splitter.setSizes([42, 100000])
         self.btn_newtab.setText("Tab baru" if vertical else "")
         self.btn_newtab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if vertical
                                            else Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -410,7 +436,8 @@ class MainWindow(QMainWindow):
         "command_palette": "Command palette", "bookmark_page": "Bookmark halaman ini",
         "bookmarks_bar": "Tampilkan/sembunyikan bilah bookmark", "bookmarks": "Pengelola bookmark",
         "downloads": "Unduhan", "autofill": "Isi password tersimpan", "passwords": "Pengelola password",
-        "import": "Impor dari Chrome/Firefox", "sleep_all": "Tidurkan semua tab latar",
+        "import": "Impor dari Chrome/Firefox", "about": "Tentang Raja Browser",
+        "check_update": "Periksa update", "sleep_all": "Tidurkan semua tab latar",
         "update_adblock": "Perbarui daftar blokir", "toggle_dark_web": "Paksa mode gelap situs (on/off)",
         "toggle_theme": "Ganti tema terang/gelap", "toggle_tab_layout": "Ganti tab vertikal/horizontal",
     }
@@ -447,6 +474,8 @@ class MainWindow(QMainWindow):
             "autofill": lambda: self.autofill(menu=True),
             "passwords": self.open_passwords,
             "import": self.open_import,
+            "about": self.open_about,
+            "check_update": lambda: self.updater.check(manual=True),
             "sleep_all": lambda: [self.sleep_tab(t) for t in self.tablist.tabs()],
             "update_adblock": lambda: (self.adblocker.maybe_update(force=True),
                                        self.flash("Mengunduh daftar blokir…")),
@@ -1151,7 +1180,9 @@ class MainWindow(QMainWindow):
         awake = sum(1 for t in tabs if t.state() == "active")
         self.lbl_tabs.setText(f"{len(tabs)} tab · {awake} aktif · "
                               f"{len(tabs) - awake} tidur/beku")
-        self.lbl_ram.setText(f"RAM {process_tree_rss_mb():.0f} MB")
+        ram = process_tree_rss_mb()
+        self.lbl_ram.setVisible(ram > 0)
+        self.lbl_ram.setText(f"RAM {ram:.0f} MB")
         self._update_shield()
 
     # =========================================================== riwayat & sesi
@@ -1223,4 +1254,82 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         self.save_session()
+        if self.updater.prepared and self.config.get("update.install_on_exit", True) \
+                and not getattr(self, "_installing", False):
+            self.updater.install_on_exit()
         super().closeEvent(e)
+
+    # =========================================================== update
+    def _setup_updater(self):
+        u = self.updater = Updater(self.config)
+        u.available.connect(self._on_update_available)
+        u.ready.connect(self._on_update_ready)
+        u.progress.connect(lambda m: self.flash(m, 4000))
+        u.failed.connect(lambda m: self.flash("⚠ " + m, 8000))
+        u.up_to_date.connect(lambda m: self.flash("✔ " + m, 6000))
+        u.restart_required.connect(self._on_update_installed)
+        if self.config.get("update.check", True):
+            QTimer.singleShot(15_000, u.check)
+            self._update_timer = QTimer(self, interval=6 * 3600 * 1000, timeout=u.check)
+            self._update_timer.start()
+
+    def _on_update_available(self, info):
+        self.update_lbl.setText(f"👑 <b>Raja Browser v{info['version']}</b> tersedia "
+                                f"(Anda memakai v{__version__}).")
+        can_auto = self.updater.kind in ("windows", "deb", "git")
+        self.btn_upd_install.setVisible(True)
+        self.btn_upd_install.setText("Mengunduh…" if can_auto and
+                                     self.config.get("update.auto_download", True) else
+                                     ("Unduh & pasang" if can_auto else "Buka halaman unduhan"))
+        self.btn_upd_install.setEnabled(not (can_auto and self.config.get("update.auto_download", True)))
+        self.updatebar.show()
+
+    def _on_update_ready(self, info):
+        self.btn_upd_install.setEnabled(True)
+        self.btn_upd_install.setText("Mulai ulang dan pasang")
+        extra = " Akan dipasang otomatis saat Raja Browser ditutup." if \
+            self.config.get("update.install_on_exit", True) and self.updater.kind in ("windows", "git") else ""
+        self.update_lbl.setText(f"👑 Update <b>v{info['version']}</b> siap dipasang.{extra}")
+        self.updatebar.show()
+
+    def install_update(self):
+        u = self.updater
+        if u.kind in ("portable", "source") or not u.latest:
+            if u.latest:
+                self.new_tab(QUrl(u.latest["url"]))
+            return
+        if not u.prepared:
+            self.btn_upd_install.setEnabled(False)
+            self.btn_upd_install.setText("Mengunduh…")
+            u.download(u.latest)
+            return
+        self.save_session()
+        self._installing = True
+        if u.install():
+            QApplication.instance().quit()   # installer Windows mengambil alih & menjalankan ulang
+
+    def _on_update_installed(self):
+        self._installing = False
+        self.update_lbl.setText("✔ Update terpasang. Mulai ulang untuk memakai versi baru.")
+        self.btn_upd_install.setText("Mulai ulang sekarang")
+        self.btn_upd_install.setEnabled(True)
+        try:
+            self.btn_upd_install.clicked.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        self.btn_upd_install.clicked.connect(self._restart)
+        self.btn_upd_skip.hide()
+        self.updatebar.show()
+
+    def _restart(self):
+        self.save_session()
+        self.updater.relaunch()
+        QApplication.instance().quit()
+
+    def _skip_update(self):
+        if self.updater.latest:
+            self.config.set("update.skip_version", self.updater.latest["version"])
+        self.updatebar.hide()
+
+    def open_about(self):
+        AboutDialog(self).exec()

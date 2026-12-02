@@ -3,12 +3,45 @@
 Browser desktop ringan yang menggabungkan **mesin Chromium** (kompatibilitas & kecepatan ala Chrome)
 dengan **fitur privasi & kustomisasi ala Firefox**, plus **panel AI** (Claude / ChatGPT / Gemini).
 
-## Menjalankan
+## Memasang
+
+Unduh dari halaman **[Releases](https://github.com/firexsantos/raja-browser/releases)**. Setiap versi
+disimpan di sana:
+
+- **Windows:** `raja-browser-<versi>-setup.exe`. Dipasang per pengguna, tidak butuh hak admin.
+- **Debian/Ubuntu:** `sudo apt install ./raja-browser_<versi>_amd64.deb`
+
+Atau jalankan dari source:
 
 ```bash
 ./run.sh                    # atau: ./run.sh https://example.com
 ./install-desktop.sh        # opsional: tambahkan ke menu aplikasi
 ```
+
+## Update
+
+Raja Browser memeriksa versi baru saat dibuka dan setiap 6 jam. Kalau ada versi baru, muncul
+notifikasi di bawah bilah alamat. Update diunduh di latar belakang dan dicek dengan SHA-256.
+Setelah itu Anda bisa klik **Mulai ulang dan pasang**, atau membiarkannya terpasang otomatis
+saat aplikasi ditutup.
+
+| Cara pasang | Cara update |
+|---|---|
+| Installer Windows | Installer baru dijalankan diam-diam, lalu aplikasi dibuka ulang |
+| Paket .deb | `apt` lewat `pkexec` (minta password sekali) |
+| Source (git) | `git pull` + `pip install -r requirements.txt` |
+
+Pengaturannya ada di menu ⋮ → **Tentang & update**.
+
+## Membuat rilis baru (pengembang)
+
+1. Catat perubahan di `CHANGELOG.md` di bawah judul `## [Belum dirilis]`.
+2. Jalankan `bash scripts/release.sh 0.4.0`. Skrip ini mengganti versi, membuat commit dan tag
+   `v0.4.0`, lalu push.
+3. GitHub Actions membangun `.deb` (Ubuntu) dan `.exe` (Windows), membuat `SHA256SUMS`, lalu
+   menerbitkan Release. Pantau dengan `gh run watch`.
+
+Build lokal untuk Linux: `PYTHON=.venv/bin/python bash packaging/linux/build_deb.sh` (hasilnya di `dist/`).
 
 ## Fitur
 
@@ -53,6 +86,9 @@ Menambah penyedia AI lain cukup dengan satu baris di `ai.providers`, misalnya
 ## Struktur kode
 
 ```
+packaging/           PyInstaller spec, pembuat .deb, installer Inno Setup (Windows)
+.github/workflows/   build & rilis otomatis
+scripts/release.sh   menerbitkan versi baru
 main.py              titik masuk (flag Chromium dipasang sebelum Qt dibuat)
 raja/config.py       settings.json + pemantau perubahan
 raja/window.py       jendela utama, navigasi, sesi, riwayat, DevTools, unduhan
@@ -67,6 +103,8 @@ raja/passwords.py    penyimpanan password terenkripsi + jembatan isi otomatis (Q
 raja/importer.py     impor dari Chrome-family & Firefox
 raja/ff_decrypt.py   dekripsi password Firefox via libnss3 (proses terpisah)
 raja/palette.py      command palette
+raja/updater.py      pemeriksa & pemasang update (GitHub Releases / git)
+raja/about.py        dialog Tentang & update
 raja/theme.py        stylesheet dari mode + aksen
 raja/icons.py        ikon SVG yang mengikuti warna tema
 ```
