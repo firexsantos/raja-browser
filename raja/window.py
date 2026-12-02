@@ -857,6 +857,13 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{title or 'Tab Baru'} — {APP_NAME}")
 
     def _on_url(self, tab, url):
+        # pengaman: bila halaman tab baru terkirim sebagai formulir (?q=…), alihkan ke mesin pencari
+        if url.isLocalFile() and url.path().endswith("/newtab.html") and url.hasQuery():
+            from urllib.parse import parse_qs
+            q = (parse_qs(url.query()).get("q") or [""])[0].strip()
+            if q and tab.view is not None:
+                QTimer.singleShot(0, lambda: tab.view.load(QUrl(self.config.search_url(q))))
+                return
         tab.url = url
         tab.refresh_item()
         if tab is self.current_tab():

@@ -1,4 +1,5 @@
 """Potongan JavaScript yang disuntikkan ke halaman."""
+import html
 import json
 
 # Ambil konten utama halaman (dipakai Reader Mode dan konteks AI).
@@ -142,7 +143,19 @@ input:focus{{border-color:{accent}}}
 kbd{{background:{card};padding:2px 8px;border-radius:6px;font-family:inherit}}
 </style></head><body>
 <div class="brand">{crown}<h1>Raja<small>BROWSER</small></h1></div>
-<form onsubmit="event.preventDefault();const q=this.q.value.trim();if(!q)return;if(/^https?:\/\//.test(q))location.href=q;else if(!/\s/.test(q)&&/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(q))location.href='https://'+q;else location.href={json.dumps(engine)}.replace('{{}}',encodeURIComponent(q));">
-<input name="q" autofocus placeholder="Cari di {cfg['search_engine']} atau ketik URL…" autocomplete="off"></form>
+<form id="f" autocomplete="off">
+<input name="q" id="q" autofocus placeholder="Cari di {html.escape(cfg['search_engine'])} atau ketik URL…"></form>
+<script>
+const ENGINE = {json.dumps(engine)};
+document.getElementById('f').addEventListener('submit', e => {{
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  if (/^[a-z][\w+.-]*:\/\//i.test(q)) location.href = q;
+  else if (!/\s/.test(q) && /^(localhost|\d{{1,3}}(\.\d{{1,3}}){{3}}|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#].*)?$/.test(q))
+    location.href = 'https://' + q;
+  else location.href = ENGINE.replace('{{}}', encodeURIComponent(q));
+}});
+</script>
 <div class="tips">{tips_html}</div>
 </body></html>"""

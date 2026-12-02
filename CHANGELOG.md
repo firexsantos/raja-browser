@@ -2,6 +2,13 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Pencarian dari halaman tab baru membuka `newtab.html?q=…` alih-alih mesin pencari. Alamat mesin
+  pencari merusak atribut HTML formulir; kode pencarian kini berada di skrip tersendiri, plus pengaman
+  yang mengalihkan `?q=` ke mesin pencari.
+
 ## [0.7.0] - 2026-12-02
 
 ### Ditambahkan
