@@ -14,7 +14,7 @@ object AdBlocker {
         "connect.facebook.net", "scorecardresearch.com", "quantserve.com", "taboola.com",
         "outbrain.com", "criteo.com", "adnxs.com", "rubiconproject.com", "pubmatic.com",
         "amazon-adsystem.com", "hotjar.com", "mixpanel.com", "segment.io", "adsrvr.org",
-        "moatads.com", "bat.bing.com", "ads.linkedin.com", "analytics.tiktok.com", "clarity.ms"
+        "moatads.com", "bat.bing.com", "adsterra.com", "monetag.com", "galaksion.com", "ads.linkedin.com", "analytics.tiktok.com", "clarity.ms"
     )
 
     @Volatile private var domains: Set<String> = BUILTIN

@@ -69,6 +69,7 @@ class SettingsActivity : AppCompatActivity() {
 
         header("PEMBLOKIRAN")
         toggle("Pemblokir iklan & pelacak", "Blokir ±125 rb domain iklan/pelacak", { Prefs.adblock }, { Prefs.adblock = it })
+        toggle("Pemblokir popup", "Blokir jendela/tab iklan yang terbuka sendiri saat mengetuk halaman", { Prefs.popupBlock }, { Prefs.popupBlock = it })
         toggle("Iklan YouTube", "Hapus iklan video di YouTube", { Prefs.ytAdblock }, { Prefs.ytAdblock = it })
         toggle("Penghilang banner cookie", "Tolak/tutup pop-up persetujuan cookie otomatis", { Prefs.cookieBanners }, { Prefs.cookieBanners = it })
 

@@ -19,6 +19,7 @@ object Prefs {
     var sponsorBlock: Boolean get() = get("sponsorblock"); set(v) = set("sponsorblock", v)
     var cookieBanners: Boolean get() = get("cookie_banners"); set(v) = set("cookie_banners", v)
     var videoSpeed: Boolean get() = get("video_speed"); set(v) = set("video_speed", v)
+    var popupBlock: Boolean get() = get("popup_block"); set(v) = set("popup_block", v)
     var pullToRefresh: Boolean get() = get("pull_refresh"); set(v) = set("pull_refresh", v)
     var autoUpdate: Boolean get() = get("auto_update"); set(v) = set("auto_update", v)
     var remoteDebug: Boolean get() = sp.getBoolean("remote_debug", false); set(v) = set("remote_debug", v)

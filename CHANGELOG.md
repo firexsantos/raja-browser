@@ -2,6 +2,16 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (Android)
+- **Iklan popup tidak lagi terbuka.** Sebelumnya setiap `window.open` langsung dibuka sebagai tab baru, termasuk
+  yang tanpa ketukan. Kini popup tanpa ketukan diblokir; popup dari ketukan hanya diizinkan bila Anda mengetuk
+  tautan atau tujuannya situs yang sama (mis. jendela login). Ketukan di sembarang tempat yang membuka situs lain
+  (pola iklan popup/popunder) diblokir, dengan pemberitahuan "Popup diblokir · Buka" bila Anda tetap ingin membukanya.
+- Pengalihan halaman ke domain iklan yang ada di daftar blokir dibatalkan.
+- Pemblokir popup bisa dimatikan di Pengaturan → Pemblokiran.
+
 ## [0.9.12] - 2026-12-05
 
 ### Diubah (Android)

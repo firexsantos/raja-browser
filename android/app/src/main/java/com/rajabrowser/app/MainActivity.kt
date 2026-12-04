@@ -56,6 +56,11 @@ class MainActivity : AppCompatActivity() {
         var pwPromptedUrl: String? = null
         @Volatile var ptrAtTop = true          // dilaporkan pull_refresh.js
         var thumb: Bitmap? = null              // pratinjau untuk daftar tab
+        // popup yang belum diputuskan: tab dibuat di latar, baru ditampilkan bila lolos pemblokir popup
+        @Volatile var popupPending = false
+        var popupOpener: Tab? = null
+        var popupOpenerHost: String? = null
+        var popupTappedLink = false
     }
 
     private val privateProfile = "Privat"
@@ -150,7 +155,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun containerProfile(name: String) = "Container-$name"
 
-    private fun newTab(url: String?, incognito: Boolean, container: String? = null) {
+    private fun newTab(url: String?, incognito: Boolean, container: String? = null, background: Boolean = false): Tab {
         val wv = WebView(this)
         // container: profil terpisah (cookie & penyimpanan sendiri), seperti container di desktop
         var cont = container
@@ -173,7 +178,7 @@ class MainActivity : AppCompatActivity() {
         s.setSupportZoom(true)
         s.mediaPlaybackRequiresUserGesture = true
         s.setSupportMultipleWindows(true)
-        s.javaScriptCanOpenWindowsAutomatically = true
+        s.javaScriptCanOpenWindowsAutomatically = !Prefs.popupBlock   // window.open tanpa ketukan diblokir WebView
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         s.cacheMode = WebSettings.LOAD_DEFAULT
 
@@ -216,8 +221,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         tabs.add(tab)
+        if (background) return tab
         switchTo(tabs.size - 1)
         if (!url.isNullOrEmpty()) go(url) else { ui.urlBar.setText(""); ui.urlBar.requestFocus() }
+        return tab
     }
 
     private fun switchTo(i: Int) {
@@ -385,7 +392,7 @@ class MainActivity : AppCompatActivity() {
             root.addView(head)
 
             // ---- isi: kisi 2 kolom
-            val list = tabs.withIndex().filter { it.value.incognito == privateMode }
+            val list = tabs.withIndex().filter { it.value.incognito == privateMode && !it.value.popupPending }
             val grid = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), dp(8)) }
             if (list.isEmpty()) {
                 grid.addView(android.widget.LinearLayout(this).apply {
@@ -684,6 +691,7 @@ class MainActivity : AppCompatActivity() {
         AdBlocker.enabled = Prefs.adblock
         ui.swipe.isEnabled = Prefs.pullToRefresh
         for (t in tabs) {
+            t.view.settings.javaScriptCanOpenWindowsAutomatically = !Prefs.popupBlock
             t.ytHandler?.remove()
             t.ytHandler = Addons.installDocumentStart(t.view)
         }
@@ -894,17 +902,64 @@ class MainActivity : AppCompatActivity() {
         // ikon gembok tetap; status bookmark ditampilkan di menu (hemat ruang toolbar)
     }
 
+    // ---------------------------------------------------------------- pemblokir popup
+    private fun blankResponse() = WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+
+    private fun popupAllowed(t: Tab, host: String) =
+        Popups.allow(t.popupOpenerHost, host, t.popupTappedLink, AdBlocker.isBlocked(host))
+
+    private fun approvePopup(t: Tab) {
+        if (!t.popupPending) return
+        t.popupPending = false
+        val i = tabs.indexOf(t); if (i >= 0) switchTo(i)
+    }
+
+    private fun rejectPopup(t: Tab, url: String?) {
+        if (!t.popupPending) return
+        t.popupPending = false
+        val i = tabs.indexOf(t)
+        if (i >= 0) { closeTabQuiet(i); afterClose() }
+        popupBlocked(t.popupOpener ?: t, url)
+    }
+
+    private fun popupBlocked(opener: Tab, url: String?) {
+        if (opener !== tabs.getOrNull(current)) return
+        val host = url?.let { Uri.parse(it).host?.removePrefix("www.") }
+        val sb = com.google.android.material.snackbar.Snackbar.make(ui.webContainer,
+            if (host != null) "Popup diblokir · $host" else "Popup diblokir", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+        if (url != null && !AdBlocker.isBlocked(Uri.parse(url).host))
+            sb.setAction("Buka") { newTab(url, opener.incognito, opener.container) }
+        sb.show()
+    }
+
     // ---------------------------------------------------------------- client
     inner class RajaWebClient(val tab: Tab) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
             val reqHost = req.url.host
             if (reqHost == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(req.url)
+            if (tab.popupPending && req.isForMainFrame && reqHost != null) {
+                val u = req.url.toString()
+                if (!popupAllowed(tab, reqHost)) { view.post { rejectPopup(tab, u) }; return blankResponse() }
+                view.post { approvePopup(tab) }
+            }
             return AdBlocker.intercept(tab.pageHost, reqHost)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
             val url = req.url.toString()
-            if (url.startsWith("http://") || url.startsWith("https://")) return false
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                val host = req.url.host
+                if (tab.popupPending && req.isForMainFrame && host != null) {
+                    if (!popupAllowed(tab, host)) { rejectPopup(tab, url); return true }
+                    approvePopup(tab); return false
+                }
+                // halaman diam-diam dialihkan ke domain iklan (redirect iklan) → batalkan
+                if (req.isForMainFrame && AdBlocker.isBlocked(host) && !Popups.sameSite(tab.pageHost, host)) {
+                    toast("Iklan diblokir: $host"); return true
+                }
+                return false
+            }
+            if (tab.popupPending) { rejectPopup(tab, null); return true }
             // skema non-web (intent:, tel:, mailto:, dsb.) → serahkan ke aplikasi lain
             return try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))); true
@@ -912,6 +967,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (tab.popupPending && url != null && url != "about:blank") {
+                val host = Uri.parse(url).host
+                if (host == null || !popupAllowed(tab, host)) { view.stopLoading(); rejectPopup(tab, url); return }
+                approvePopup(tab)
+            }
             tab.pageHost = url?.takeIf { !isHome(it) }?.let { Uri.parse(it).host }
             tab.ptrAtTop = true
             if (!isHome(url)) Addons.injectOnLoad(view, true)
@@ -949,11 +1009,20 @@ class MainActivity : AppCompatActivity() {
         override fun onShowCustomView(v: View, cb: CustomViewCallback) = enterFullscreen(v, cb)
         override fun onHideCustomView() = exitFullscreen()
         override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, msg: android.os.Message): Boolean {
-            // tautan "buka di tab baru"
-            newTab(null, tab.incognito, tab.container)
             val transport = msg.obj as WebView.WebViewTransport
-            transport.webView = web()
-            msg.sendToTarget()
+            if (!Prefs.popupBlock) {
+                newTab(null, tab.incognito, tab.container)
+                transport.webView = web(); msg.sendToTarget(); return true
+            }
+            if (!gesture) { popupBlocked(tab, null); return false }
+            // tab baru dibuat di latar dan baru ditampilkan setelah tujuannya diketahui & lolos aturan
+            val hit = view.hitTestResult.type
+            val p = newTab(null, tab.incognito, tab.container, background = true)
+            p.popupPending = true; p.popupOpener = tab; p.popupOpenerHost = tab.pageHost
+            p.popupTappedLink = hit == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            transport.webView = p.view; msg.sendToTarget()
+            // popup yang tidak pernah membuka alamat (ditulis skrip): putuskan setelah 2,5 detik
+            ui.root.postDelayed({ if (p.popupPending && p in tabs) { if (p.popupTappedLink) approvePopup(p) else rejectPopup(p, null) } }, 2500)
             return true
         }
     }
