@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.14] - 2026-12-05
 
 ### Diperbaiki (Android)
 - **Riwayat pencarian Google muncul di tab privat.** Profil privat dihapus saat WebView-nya belum benar-benar
