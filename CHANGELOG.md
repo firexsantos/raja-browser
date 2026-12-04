@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.10] - 2026-12-05
 
 ### Ditambahkan (Android)
 - **Update otomatis**: saat dibuka (maks. tiap 12 jam) aplikasi mengecek GitHub Releases; bila ada versi baru,
