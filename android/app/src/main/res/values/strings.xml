@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Raja Browser</string>
+    <string name="url_hint">Cari di DuckDuckGo atau ketik alamat</string>
+    <string name="menu_new_tab">Tab baru</string>
+    <string name="menu_new_incognito">Tab privat</string>
+    <string name="menu_tabs">Tab</string>
+    <string name="menu_reload">Muat ulang</string>
+    <string name="menu_share">Bagikan</string>
+    <string name="menu_desktop">Situs versi desktop</string>
+    <string name="menu_find">Cari di halaman</string>
+    <string name="menu_adblock">Pemblokir iklan</string>
+    <string name="menu_settings">Pengaturan</string>
+</resources>

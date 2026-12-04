@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Versi Android (APK)** — aplikasi terpisah berbasis Kotlin + WebView (karena Qt WebEngine tidak ada
+  di Android), berbagi merek dan ikon Raja Browser. Fitur v1: penjelajahan, bilah alamat, multi-tab,
+  tab privat, pemblokir iklan (±125 rb domain dibundel), unduhan, mode desktop, tema gelap. Dibangun
+  otomatis oleh GitHub Actions dan dilampirkan ke setiap rilis (`raja-browser-<versi>-android.apk`).
+  Kode di `android/`.
+
 ## [0.9.5] - 2026-12-04
 
 ### Ditambahkan

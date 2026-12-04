@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F4F4F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="toolbar">#FFFFFF</color>
+    <color name="text">#1F2024</color>
+    <color name="muted">#6B6F7A</color>
+    <color name="field">#EDEEF2</color>
+    <color name="accent">#7C5CFF</color>
+    <color name="gold">#E6C46E</color>
+    <color name="brand_purple">#2B1C63</color>
+    <color name="brand_purple_dark">#110B2B</color>
+</resources>
