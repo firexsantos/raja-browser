@@ -2,6 +2,13 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (Android)
+- **Bookmark dan riwayat** di versi Android: simpan halaman ke bookmark (menu ☆/★), riwayat otomatis
+  (kecuali tab privat), layar "Bookmark & Riwayat" dengan tab, pencarian, buka, dan hapus per entri.
+  Tersimpan lokal di perangkat.
+
 ## [0.9.6] - 2026-12-04
 
 ### Ditambahkan

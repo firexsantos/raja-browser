@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/bg" android:fitsSystemWindows="true">
+
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:background="@color/toolbar" app:titleTextColor="@color/text"
+        app:navigationIcon="@drawable/ic_back" app:title="Bookmark &amp; Riwayat"/>
+
+    <com.google.android.material.tabs.TabLayout android:id="@+id/tabs"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/toolbar" app:tabTextColor="@color/muted"
+        app:tabSelectedTextColor="@color/accent" app:tabIndicatorColor="@color/accent">
+        <com.google.android.material.tabs.TabItem android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Bookmark"/>
+        <com.google.android.material.tabs.TabItem android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Riwayat"/>
+    </com.google.android.material.tabs.TabLayout>
+
+    <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="Cari…" android:background="@color/field" android:padding="12dp"
+        android:layout_margin="10dp" android:textColor="@color/text" android:textColorHint="@color/muted"
+        android:maxLines="1" android:inputType="text" android:importantForAutofill="no"/>
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/list"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center" android:text="Kosong"
+        android:textColor="@color/muted" android:visibility="gone"/>
+</LinearLayout>

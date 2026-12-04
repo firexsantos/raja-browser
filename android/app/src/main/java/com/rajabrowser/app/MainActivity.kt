@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         ui = ActivityMainBinding.inflate(layoutInflater)
         setContentView(ui.root)
         AdBlocker.load(applicationContext)
+        Store.init(applicationContext)
 
         ui.btnBack.setOnClickListener { val w = web(); if (w != null && w.canGoBack()) w.goBack() }
         ui.btnReload.setOnClickListener { web()?.let { if (it.progress < 100) it.stopLoading() else it.reload() } }
@@ -168,6 +169,10 @@ class MainActivity : AppCompatActivity() {
     private fun showMenu() {
         val pm = PopupMenu(this, ui.btnMenu)
         val m = pm.menu
+        val cur = web()?.url
+        val marked = cur != null && Store.isBookmarked(cur)
+        m.add(0, 10, 0, if (marked) "★ Hapus bookmark" else "☆ Bookmark halaman ini")
+        m.add(0, 11, 0, "Bookmark & Riwayat")
         m.add(0, 1, 0, "Tab baru")
         m.add(0, 2, 0, "Tab privat")
         m.add(0, 3, 0, "Bagikan")
@@ -179,6 +184,12 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 7, 0, "Buka di Chrome")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                10 -> web()?.url?.let { u ->
+                    val added = Store.toggleBookmark(u, web()?.title ?: "")
+                    toast(if (added) "★ Ditambahkan ke bookmark" else "Bookmark dihapus")
+                    updateBookmarkIcon(u)
+                }
+                11 -> openLibrary()
                 1 -> newTab(home, false)
                 2 -> newTab(home, true)
                 3 -> web()?.url?.let {
@@ -222,6 +233,20 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private val libraryLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) result.data?.getStringExtra("url")?.let { go(it) }
+    }
+
+    private fun openLibrary() {
+        libraryLauncher.launch(Intent(this, LibraryActivity::class.java))
+    }
+
+    private fun updateBookmarkIcon(url: String?) {
+        // ikon gembok tetap; status bookmark ditampilkan di menu (hemat ruang toolbar)
+    }
+
     // ---------------------------------------------------------------- client
     inner class RajaWebClient(val tab: Tab) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
@@ -248,7 +273,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (tab === tabs.getOrNull(current)) { ui.swipe.isRefreshing = false; ui.progress.visibility = View.GONE }
+            if (!tab.incognito && url != null) Store.addHistory(url, view.title ?: "")
+            if (tab === tabs.getOrNull(current)) {
+                ui.swipe.isRefreshing = false; ui.progress.visibility = View.GONE
+                updateBookmarkIcon(url)
+            }
         }
     }
 
