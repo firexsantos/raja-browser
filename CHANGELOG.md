@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (Android)
+- **Tab privat tidak lagi menampilkan riwayat**: dari tab privat, menu hanya membuka "Bookmark" (riwayat tab biasa
+  disembunyikan). Tab privat sendiri memang tidak pernah dicatat ke riwayat.
+- Keyboard (Gboard dll.) diminta tidak mengingat ketikan di bilah alamat tab privat.
+- Bila Android System WebView terlalu lama untuk memisahkan cookie/login tab privat, kini muncul pemberitahuan
+  dan tautan untuk memperbaruinya (sebelumnya diam-diam bercampur dengan tab biasa).
+
 ## [0.9.13] - 2026-12-05
 
 ### Diperbaiki (Android)

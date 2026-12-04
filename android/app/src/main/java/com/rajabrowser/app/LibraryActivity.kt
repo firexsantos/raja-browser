@@ -42,6 +42,11 @@ class LibraryActivity : AppCompatActivity() {
         list.adapter = adapter
 
         val tabs = findViewById<TabLayout>(R.id.tabs)
+        // dibuka dari tab privat: riwayat (dari tab biasa) tidak ditampilkan
+        if (intent.getBooleanExtra("private", false)) {
+            tabs.visibility = android.view.View.GONE
+            findViewById<MaterialToolbar>(R.id.toolbar).title = "Bookmark"
+        }
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) { showingBookmarks = tab.position == 0; refresh() }
             override fun onTabUnselected(tab: TabLayout.Tab) {}

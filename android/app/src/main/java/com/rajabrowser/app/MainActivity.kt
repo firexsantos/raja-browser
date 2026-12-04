@@ -165,8 +165,8 @@ class MainActivity : AppCompatActivity() {
         }
         // tab privat: profil terpisah (cookie, storage, cache sendiri) bila WebView mendukung
         if (incognito && profilesSupported) {
-            try { WebViewCompat.setProfile(wv, privateProfile) } catch (_: Exception) { }
-        }
+            try { WebViewCompat.setProfile(wv, privateProfile) } catch (_: Exception) { warnNoIsolation() }
+        } else if (incognito) warnNoIsolation()
         wv.layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
         val s = wv.settings
         s.javaScriptEnabled = true
@@ -250,6 +250,23 @@ class MainActivity : AppCompatActivity() {
         switchTo(if (current >= tabs.size) tabs.size - 1 else current.coerceAtMost(tabs.size - 1))
     }
 
+    /** WebView lama tidak bisa memisahkan cookie tab privat — beri tahu, jangan diam-diam. */
+    private var warnedIsolation = false
+    private fun warnNoIsolation() {
+        if (warnedIsolation) return
+        warnedIsolation = true
+        ui.root.post {
+            AlertDialog.Builder(this).setTitle("Tab privat terbatas")
+                .setMessage("Android System WebView di HP ini belum mendukung profil terpisah, sehingga cookie dan login " +
+                    "di tab privat masih bercampur dengan tab biasa (riwayat Raja Browser tetap tidak dicatat).\n\n" +
+                    "Perbarui \"Android System WebView\" dan \"Chrome\" di Play Store agar tab privat benar-benar terpisah.")
+                .setPositiveButton("Buka Play Store") { _, _ ->
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview"))) }
+                    catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview"))) }
+                }.setNegativeButton("Mengerti", null).show()
+        }
+    }
+
     /** Hapus seluruh jejak tab privat setelah tab privat terakhir ditutup. */
     private fun wipePrivate() {
         if (!profilesSupported) return
@@ -272,6 +289,10 @@ class MainActivity : AppCompatActivity() {
         ui.urlBar.setTextColor(text); ui.urlBar.setHintTextColor(muted)
         ui.urlBar.hint = if (p) "Tab privat · cari di ${Prefs.searchEngine}" else "Cari di ${Prefs.searchEngine} atau ketik alamat"
         ui.privateIcon.visibility = if (p) View.VISIBLE else View.GONE
+        // keyboard (Gboard dll.) tidak boleh mengingat ketikan di tab privat
+        val noLearn = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        val ime = if (p) ui.urlBar.imeOptions or noLearn else ui.urlBar.imeOptions and noLearn.inv()
+        if (ime != ui.urlBar.imeOptions) { ui.urlBar.imeOptions = ime; (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(ui.urlBar) }
         val tint = android.content.res.ColorStateList.valueOf(text)
         ui.btnMenu.imageTintList = tint
         ui.lockIcon.imageTintList = android.content.res.ColorStateList.valueOf(muted)
@@ -617,7 +638,7 @@ class MainActivity : AppCompatActivity() {
             row(R.drawable.ic_incognito, "Tab privat baru") { act { newTab(homeFor(true), true) } }
             row(R.drawable.ic_folder, "Tab baru di container…") { act { containerDialog() } }
             divider()
-            row(R.drawable.ic_history, "Bookmark & riwayat") { act { openLibrary() } }
+            row(R.drawable.ic_history, if (t?.incognito == true) "Bookmark" else "Bookmark & riwayat") { act { openLibrary() } }
             row(R.drawable.ic_key, "Password tersimpan") { act { startActivity(Intent(this, PasswordsActivity::class.java)) } }
             if (t != null && url != null && Vault.forHost(Uri.parse(url).host).isNotEmpty())
                 row(R.drawable.ic_key, "Isi password di halaman ini") { act { offerAccounts(t, Uri.parse(url).host ?: "", false, manual = true) } }
@@ -880,7 +901,8 @@ class MainActivity : AppCompatActivity() {
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     private fun openLibrary() {
-        libraryLauncher.launch(Intent(this, LibraryActivity::class.java))
+        libraryLauncher.launch(Intent(this, LibraryActivity::class.java)
+            .putExtra("private", tabs.getOrNull(current)?.incognito == true))
     }
 
     /** Isi beranda: mesin pencari, mode privat, dan pintasan situs yang sering dibuka. */
