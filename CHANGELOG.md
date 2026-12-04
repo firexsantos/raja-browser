@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.13] - 2026-12-05
 
 ### Diperbaiki (Android)
 - **Iklan popup tidak lagi terbuka.** Sebelumnya setiap `window.open` langsung dibuka sebagai tab baru, termasuk
