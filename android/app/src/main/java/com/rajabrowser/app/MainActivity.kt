@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         var pageHost: String? = null
         var ytHandler: ScriptHandler? = null
         var pwPromptedUrl: String? = null
+        @Volatile var ptrAtTop = true          // dilaporkan pull_refresh.js
     }
 
     private val privateProfile = "Privat"
@@ -67,6 +68,11 @@ class MainActivity : AppCompatActivity() {
         ui.btnTabs.setOnClickListener { showTabs() }
         ui.btnMenu.setOnClickListener { showMenu() }
         ui.swipe.setOnRefreshListener { web()?.reload() }
+        // Tanyakan ke WebView aktif (bukan wadahnya) + laporan skrip halaman untuk kotak gulir di dalam halaman
+        ui.swipe.setOnChildScrollUpCallback { _, _ ->
+            val t = tabs.getOrNull(current) ?: return@setOnChildScrollUpCallback true
+            t.view.scrollY > 0 || t.view.canScrollVertically(-1) || !t.ptrAtTop
+        }
         ui.urlBar.setOnEditorActionListener { _, _, _ -> go(ui.urlBar.text.toString()); true }
         ui.urlBar.setOnFocusChangeListener { _, has ->
             if (!has) web()?.url?.let { ui.urlBar.setText(it) }
@@ -123,6 +129,15 @@ class MainActivity : AppCompatActivity() {
         val tab = Tab(wv, incognito, cont)
         wv.addJavascriptInterface(Addons.Bridge(wv), "__rajaBridge")
         tab.ytHandler = Addons.installDocumentStart(wv)
+        // posisi gulir dari halaman (untuk tarik-untuk-muat-ulang)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(wv, "__rajaPtr", setOf("*")) { _, msg, _, isMainFrame, _ ->
+                if (isMainFrame) tab.ptrAtTop = msg.data == "1"
+            }
+            if (Addons.documentStartSupported) try {
+                WebViewCompat.addDocumentStartJavaScript(wv, Addons.script("pull_refresh"), setOf("*"))
+            } catch (_: Exception) { }
+        }
         // pesan formulir login: origin asli & frame utama diketahui, jadi iframe pihak ketiga diabaikan
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(wv, "__rajaPw", setOf("*")) { _, msg, origin, isMainFrame, _ ->
@@ -155,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         ui.webContainer.addView(tabs[i].view)
         updateTabCount()
         applyTabStyle(tabs[i])
+        ui.swipe.isEnabled = Prefs.pullToRefresh
         val w = tabs[i].view
         ui.urlBar.setText(w.url ?: "")
         ui.progress.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
@@ -377,6 +393,7 @@ class MainActivity : AppCompatActivity() {
     /** Terapkan pengaturan baru ke semua tab yang terbuka. */
     private fun applySettings() {
         AdBlocker.enabled = Prefs.adblock
+        ui.swipe.isEnabled = Prefs.pullToRefresh
         for (t in tabs) {
             t.ytHandler?.remove()
             t.ytHandler = Addons.installDocumentStart(t.view)
@@ -591,6 +608,7 @@ class MainActivity : AppCompatActivity() {
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             tab.pageHost = url?.let { Uri.parse(it).host }
+            tab.ptrAtTop = true
             Addons.injectOnLoad(view, true)
             if (tab === tabs.getOrNull(current)) {
                 if (ui.urlBar.hasFocus().not()) ui.urlBar.setText(url ?: "")
@@ -603,6 +621,7 @@ class MainActivity : AppCompatActivity() {
             if (!tab.incognito && url != null) Store.addHistory(url, view.title ?: "")
             Addons.injectOnLoad(view, false)
             view.evaluateJavascript(Addons.script("passwords"), null)
+            view.evaluateJavascript(Addons.script("pull_refresh"), null)   // cadangan bila document-start tidak didukung
             if (tab === tabs.getOrNull(current)) {
                 ui.swipe.isRefreshing = false; ui.progress.visibility = View.GONE
                 updateBookmarkIcon(url)

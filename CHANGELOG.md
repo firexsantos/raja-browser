@@ -2,6 +2,14 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (Android)
+- **Halaman ter-reload saat menggulir ke atas padahal belum di paling atas.** Tarik-untuk-muat-ulang kini memeriksa
+  WebView aktif dan kotak gulir di dalam halaman (banyak situs menggulir di dalam elemen), serta tidak aktif pada
+  elemen yang menangani geser sendiri (peta, galeri) atau yang memakai `overscroll-behavior`.
+- Tarik-untuk-muat-ulang bisa dimatikan di Pengaturan → Tampilan.
+
 ## [0.9.10] - 2026-12-05
 
 ### Ditambahkan (Android)

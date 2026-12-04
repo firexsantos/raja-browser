@@ -76,6 +76,10 @@ class SettingsActivity : AppCompatActivity() {
         toggle("SponsorBlock", "Lewati sponsor, intro, ajakan subscribe di YouTube", { Prefs.sponsorBlock }, { Prefs.sponsorBlock = it })
         toggle("Pengatur kecepatan video", "Ingat kecepatan per situs (atur lewat menu)", { Prefs.videoSpeed }, { Prefs.videoSpeed = it })
 
+        header("TAMPILAN")
+        toggle("Tarik untuk muat ulang", "Tarik halaman ke bawah saat sudah di paling atas untuk memuat ulang",
+            { Prefs.pullToRefresh }, { Prefs.pullToRefresh = it })
+
         header("UPDATE")
         toggle("Periksa update otomatis", "Cek rilis baru di GitHub saat aplikasi dibuka (maks. tiap 12 jam)",
             { Prefs.autoUpdate }, { Prefs.autoUpdate = it })
