@@ -24,7 +24,7 @@ object Addons {
     private val videoId = Regex("^[\\w-]{6,20}$")
 
     fun load(ctx: Context) {
-        for (name in listOf("youtube_adblock", "sponsorblock", "cookie_banners", "video_speed", "reader_extract")) {
+        for (name in listOf("youtube_adblock", "sponsorblock", "cookie_banners", "video_speed", "reader_extract", "passwords")) {
             js[name] = try { ctx.assets.open("js/$name.js").bufferedReader().readText() } catch (_: Exception) { "" }
         }
     }

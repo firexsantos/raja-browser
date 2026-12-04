@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         var title: String = "Tab Baru"
         var pageHost: String? = null
         var ytHandler: ScriptHandler? = null
+        var pwPromptedUrl: String? = null
     }
 
     private val privateProfile = "Privat"
@@ -57,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         AdBlocker.enabled = Prefs.adblock
         Addons.load(applicationContext)
         Store.init(applicationContext)
+        Vault.init(applicationContext)
 
         ui.btnBack.setOnClickListener { val w = web(); if (w != null && w.canGoBack()) w.goBack() }
         ui.btnReload.setOnClickListener { web()?.let { if (it.progress < 100) it.stopLoading() else it.reload() } }
@@ -109,6 +111,12 @@ class MainActivity : AppCompatActivity() {
         val tab = Tab(wv, incognito)
         wv.addJavascriptInterface(Addons.Bridge(wv), "__rajaBridge")
         tab.ytHandler = Addons.installDocumentStart(wv)
+        // pesan formulir login: origin asli & frame utama diketahui, jadi iframe pihak ketiga diabaikan
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(wv, "__rajaPw", setOf("*")) { _, msg, origin, isMainFrame, _ ->
+                if (isMainFrame) onFormMessage(tab, msg.data ?: "", origin)
+            }
+        }
         wv.webViewClient = RajaWebClient(tab)
         wv.webChromeClient = RajaChromeClient(tab)
         wv.setDownloadListener { dl, ua, cd, mime, _ ->
@@ -217,6 +225,8 @@ class MainActivity : AppCompatActivity() {
         val ad = m.add(0, 6, 0, "Pemblokir iklan (${AdBlocker.count()} domain)"); ad.isCheckable = true
         ad.isChecked = AdBlocker.enabled
         m.add(0, 7, 0, "Buka di Chrome")
+        m.add(0, 15, 0, "🔑 Password tersimpan")
+        if (Vault.forHost(web()?.url?.let { Uri.parse(it).host }).isNotEmpty()) m.add(0, 16, 0, "🔑 Isi password di halaman ini")
         m.add(0, 14, 0, "⚙ Pengaturan")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -228,6 +238,11 @@ class MainActivity : AppCompatActivity() {
                 11 -> openLibrary()
                 12 -> web()?.let { readerMode(it) }
                 13 -> web()?.let { speedDialog(it) }
+                15 -> startActivity(Intent(this, PasswordsActivity::class.java))
+                16 -> tabs.getOrNull(current)?.let { t ->
+                    val h = t.view.url?.let { Uri.parse(it) }
+                    if (h != null) offerAccounts(t, h.host ?: "", false, manual = true)
+                }
                 14 -> settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
                 1 -> newTab(home, false)
                 2 -> newTab(home, true)
@@ -310,6 +325,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------------- password
+    /** Hanya HTTPS (atau localhost) yang boleh menyimpan/mengisi password. */
+    private fun secureOrigin(u: Uri) = u.scheme == "https" ||
+        (u.scheme == "http" && (u.host == "localhost" || u.host == "127.0.0.1"))
+
+    private fun onFormMessage(tab: Tab, data: String, origin: Uri) {
+        if (!secureOrigin(origin)) return
+        val host = origin.host ?: return
+        val o = try { JSONObject(data) } catch (_: Exception) { return }
+        when (o.optString("t")) {
+            "submit" -> {
+                val user = o.optString("u").take(256); val pass = o.optString("p")
+                if (tab.incognito || pass.isEmpty() || pass.length > 1024) return
+                val existing = Vault.find(host, user)
+                if (existing?.password == pass) return
+                AlertDialog.Builder(this)
+                    .setTitle(if (existing != null) "Perbarui password?" else "Simpan password?")
+                    .setMessage("${user.ifBlank { "(tanpa username)" }} di ${Vault.hostKey(host)}\n\nDisimpan terenkripsi di perangkat ini.")
+                    .setPositiveButton(if (existing != null) "Perbarui" else "Simpan") { _, _ ->
+                        try { Vault.put(host, user, pass); toast("🔑 Password disimpan") }
+                        catch (e: Exception) { toast("Gagal menyimpan password") }
+                    }
+                    .setNegativeButton("Jangan", null).show()
+            }
+            "focus" -> {
+                if (tab !== tabs.getOrNull(current)) return
+                val url = tab.view.url ?: return
+                if (tab.pwPromptedUrl == url) return          // sekali per halaman; selebihnya lewat menu
+                tab.pwPromptedUrl = url
+                offerAccounts(tab, host, o.optBoolean("isNew"))
+            }
+        }
+    }
+
+    private fun offerAccounts(tab: Tab, host: String, isNew: Boolean, manual: Boolean = false) {
+        val accounts = Vault.forHost(host)
+        if (accounts.isEmpty() && !isNew) { if (manual) toast("Tidak ada password untuk ${Vault.hostKey(host)}"); return }
+        val labels = accounts.map { "👤 " + it.username.ifBlank { "(tanpa username)" } }.toMutableList()
+        if (isNew) labels.add("🔑 Buat password kuat")
+        AlertDialog.Builder(this).setTitle(Vault.hostKey(host))
+            .setItems(labels.toTypedArray()) { _, i ->
+                if (i < accounts.size) fill(tab, host, accounts[i].username, accounts[i].password)
+                else suggestPassword(tab, host)
+            }
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun suggestPassword(tab: Tab, host: String) {
+        val pw = Vault.generate()
+        AlertDialog.Builder(this).setTitle("Password kuat")
+            .setMessage("$pw\n\nAkan diisi ke kolom password. Raja Browser menawarkan menyimpannya setelah Anda mendaftar.")
+            .setPositiveButton("Pakai") { _, _ -> fill(tab, host, null, pw) }
+            .setNegativeButton("Batal", null).show()
+    }
+
+    /** Isi formulir — hanya bila halaman yang terbuka SEKARANG masih di host yang sama. */
+    private fun fill(tab: Tab, host: String, user: String?, pass: String) {
+        val now = tab.view.url?.let { Uri.parse(it) } ?: return
+        if (!secureOrigin(now) || Vault.hostKey(now.host) != Vault.hostKey(host)) { toast("Halaman sudah berubah — batal mengisi"); return }
+        val js = """(function(u,p,all){
+  function vis(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)}
+  function set(el,v){const s=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set;s.call(el,v);
+    el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}
+  const pws=[...document.querySelectorAll('input[type=password]')].filter(vis); if(!pws.length) return 0;
+  if(all){pws.forEach(x=>set(x,p));return pws.length}
+  const sc=pws[0].form||document;
+  const ins=[...sc.querySelectorAll('input')].filter(i=>vis(i)&&/^(text|email|tel|)$/i.test(i.type));
+  let b=null; for(const i of ins){ if(i.compareDocumentPosition(pws[0])&Node.DOCUMENT_POSITION_FOLLOWING) b=i }
+  b=b||ins[0]; if(b&&u) set(b,u); set(pws[0],p); return 1;
+})(${JSONObject.quote(user ?: "")}, ${JSONObject.quote(pass)}, ${user == null});"""
+        tab.view.evaluateJavascript(js, null)
+    }
+
     private fun isDark() = (resources.configuration.uiMode and
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
@@ -350,6 +438,7 @@ class MainActivity : AppCompatActivity() {
         override fun onPageFinished(view: WebView, url: String?) {
             if (!tab.incognito && url != null) Store.addHistory(url, view.title ?: "")
             Addons.injectOnLoad(view, false)
+            view.evaluateJavascript(Addons.script("passwords"), null)
             if (tab === tabs.getOrNull(current)) {
                 ui.swipe.isRefreshing = false; ui.progress.visibility = View.GONE
                 updateBookmarkIcon(url)
