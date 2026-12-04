@@ -89,14 +89,16 @@ jobs:
           CODE=$(echo "$VER" | awk -F. '{print ($1*10000)+($2*100)+$3}')
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
           sed -i "s/versionCode = [0-9]*/versionCode = $CODE/" android/app/build.gradle.kts
-      - name: Uji unit (kompatibilitas sinkronisasi dengan desktop)
+      - uses: gradle/actions/setup-gradle@v4      # cache dependensi Gradle antar-rilis
+      - name: Uji unit dan build APK (dengan percobaan ulang bila repositori membalas 429)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon
-      - name: Build APK (debug, bisa dipasang)
-        working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon
+          for i in 1 2 3; do
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon && exit 0
+            echo "Percobaan $i gagal — menunggu lalu mencoba lagi"; sleep $((i * 30))
+          done
+          exit 1
       - name: Ganti nama APK
         run: |
           mkdir -p out
