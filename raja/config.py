@@ -38,10 +38,10 @@ USERSTYLES_DIR = CONFIG_DIR / "userstyles"
 
 DEFAULTS = {
     "homepage": "newtab",
-    "search_engine": "DuckDuckGo",
+    "search_engine": "Google",
     "search_engines": {
-        "DuckDuckGo": "https://duckduckgo.com/?q={}",
         "Google": "https://www.google.com/search?q={}",
+        "DuckDuckGo": "https://duckduckgo.com/?q={}",
         "Brave": "https://search.brave.com/search?q={}",
         "Bing": "https://www.bing.com/search?q={}",
         "Startpage": "https://www.startpage.com/do/search?q={}",
@@ -194,6 +194,16 @@ def load_raw():
 
 class Config(QObject):
     changed = Signal()
+
+    def _migrate_search_default(self):
+        """Sekali saja: mesin pencari bawaan berganti dari DuckDuckGo ke Google (v0.9.9).
+        Hanya yang masih DuckDuckGo (bawaan lama) yang dipindah; pilihan lain tidak diubah."""
+        if self.data.get("_search_default") == "google":
+            return
+        if self.data.get("search_engine") == "DuckDuckGo":
+            self.data["search_engine"] = "Google"
+        self.data["_search_default"] = "google"
+        self.save()
     userscripts_changed = Signal()
 
     def __init__(self):
@@ -206,6 +216,7 @@ class Config(QObject):
             self.save()
         else:
             self.data = load_raw()
+            self._migrate_search_default()
         self._watcher = QFileSystemWatcher(self)
         self._watcher.addPath(str(SETTINGS_FILE))
         self._watcher.addPaths([str(USERSCRIPTS_DIR), str(USERSTYLES_DIR)])

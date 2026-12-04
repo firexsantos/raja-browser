@@ -2,6 +2,16 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah
+- **Mesin pencari bawaan kini Google** (desktop dan Android). Instalasi desktop yang masih memakai DuckDuckGo
+  (bawaan lama) dipindah ke Google satu kali; pilihan mesin lain tidak diubah. Android: halaman awal juga Google.
+
+### Ditambahkan (Android)
+- **Tab privat berwarna ungu gelap** (bilah bawah, kotak alamat, status bar) dengan ikon incognito, supaya langsung
+  terlihat bedanya dari tab biasa.
+
 ## [0.9.8] - 2026-12-04
 
 ### Ditambahkan (Android)

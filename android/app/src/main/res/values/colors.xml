@@ -10,4 +10,9 @@
     <color name="gold">#E6C46E</color>
     <color name="brand_purple">#2B1C63</color>
     <color name="brand_purple_dark">#110B2B</color>
+    <!-- tab privat: selalu ungu gelap (terang maupun gelap) agar langsung dikenali -->
+    <color name="private_bar">#24164F</color>
+    <color name="private_field">#3A2A75</color>
+    <color name="private_text">#FFFFFF</color>
+    <color name="private_muted">#C8BCFF</color>
 </resources>

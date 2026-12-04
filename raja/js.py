@@ -113,7 +113,7 @@ def newtab_html(cfg):
     dark = cfg.get("theme.mode") == "dark"
     accent = cfg.get("theme.accent", "#7c5cff")
     bg, fg, card = ("#16171b", "#e6e6ea", "#22232a") if dark else ("#f4f4f7", "#1f1f24", "#ffffff")
-    engine = cfg["search_engines"].get(cfg["search_engine"], "https://duckduckgo.com/?q={}")
+    engine = cfg["search_engines"].get(cfg["search_engine"], "https://www.google.com/search?q={}")
     sc = cfg["shortcuts"]
     tips = [("Tab baru", sc["new_tab"]), ("Tab privat", sc["new_private_tab"]),
             ("Panel AI", sc["ai_panel"]), ("Kirim halaman ke AI", sc["ai_send_page"]),

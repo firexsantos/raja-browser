@@ -36,8 +36,8 @@ class MainActivity : AppCompatActivity() {
     private val tabs = ArrayList<Tab>()
     private var current = -1
 
-    private val searchTpl = "https://duckduckgo.com/?q=%s"
-    private val home = "https://duckduckgo.com"
+    private val searchTpl = "https://www.google.com/search?q=%s"
+    private val home = "https://www.google.com"
 
     class Tab(val view: WebView, var incognito: Boolean, val container: String? = null) {
         var title: String = "Tab Baru"
@@ -152,6 +152,7 @@ class MainActivity : AppCompatActivity() {
         current = i
         ui.webContainer.addView(tabs[i].view)
         updateTabCount()
+        applyTabStyle(tabs[i])
         val w = tabs[i].view
         ui.urlBar.setText(w.url ?: "")
         ui.progress.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
@@ -171,6 +172,35 @@ class MainActivity : AppCompatActivity() {
         if (!profilesSupported) return
         ui.webContainer.post {
             try { ProfileStore.getInstance().deleteProfile(privateProfile) } catch (_: Exception) { }
+        }
+    }
+
+    /** Tab privat diberi warna ungu gelap + ikon, supaya langsung terlihat bedanya. */
+    private fun applyTabStyle(t: Tab) {
+        val p = t.incognito
+        fun c(id: Int) = androidx.core.content.ContextCompat.getColor(this, id)
+        val bar = c(if (p) R.color.private_bar else R.color.toolbar)
+        val text = c(if (p) R.color.private_text else R.color.text)
+        val muted = c(if (p) R.color.private_muted else R.color.muted)
+        ui.root.setBackgroundColor(bar)                 // juga mewarnai area status bar (edge-to-edge)
+        ui.bottomBar.setBackgroundColor(bar)
+        (ui.omnibox.background.mutate() as android.graphics.drawable.GradientDrawable)
+            .setColor(c(if (p) R.color.private_field else R.color.field))
+        ui.urlBar.setTextColor(text); ui.urlBar.setHintTextColor(muted)
+        ui.urlBar.setHint(if (p) R.string.url_hint_private else R.string.url_hint)
+        ui.privateIcon.visibility = if (p) View.VISIBLE else View.GONE
+        val tint = android.content.res.ColorStateList.valueOf(text)
+        ui.btnBack.imageTintList = tint; ui.btnMenu.imageTintList = tint
+        ui.lockIcon.imageTintList = android.content.res.ColorStateList.valueOf(muted)
+        ui.btnReload.imageTintList = android.content.res.ColorStateList.valueOf(muted)
+        ui.tabCount.setTextColor(text)
+        (ui.tabCount.background.mutate() as android.graphics.drawable.GradientDrawable).setStroke(
+            (2 * resources.displayMetrics.density).toInt(), muted)
+        @Suppress("DEPRECATION")
+        run { window.statusBarColor = bar; window.navigationBarColor = bar }
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            val light = !p && !isDark()
+            isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light
         }
     }
 
