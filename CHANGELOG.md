@@ -2,6 +2,19 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Impor cookie / sesi login** dari Chrome, Brave, Edge, Vivaldi, Opera, dan Firefox
+  (Menu ⋮ → Alat → Impor → "Cookie dan sesi login"). Karena Google memblokir login di mesin Qt WebEngine,
+  cara andal untuk masuk ke akun Google adalah: login di browser asli, lalu impor cookie sesinya ke Raja
+  Browser. Ada opsi "Hanya cookie Google" agar yang diimpor terbatas. Cookie Chrome didekripsi dengan
+  kunci keyring (sama seperti impor password); cookie Firefox dibaca langsung.
+
+### Catatan
+- Login Google langsung di dalam Raja Browser tetap diblokir Google (batasan mesin Qt yang tidak bisa
+  diatasi: header Sec-CH-UA dan sidik jari TLS selalu menandai "Chromium"). Impor cookie adalah solusinya.
+
 ## [0.9.4] - 2026-12-04
 
 ### Ditambahkan

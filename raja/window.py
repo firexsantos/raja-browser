@@ -1842,6 +1842,37 @@ class MainWindow(QMainWindow):
         self._refresh_completer()
         return len(new)
 
+    def import_cookies(self, cookies, container=None):
+        """Pasang cookie (dari browser lain) ke cookie store container Default — membawa sesi login."""
+        from PySide6.QtCore import QByteArray, QDateTime
+        from PySide6.QtNetwork import QNetworkCookie
+        from . import profiles as P
+        store = self.profiles.get(container or P.DEFAULT).cookieStore()
+        store.loadAllCookies()   # pastikan store aktif sebelum menulis
+        SS = QNetworkCookie.SameSite
+        samesite_map = {-1: SS.Default, 0: SS.None_, 1: SS.Lax, 2: SS.Strict}
+        n = 0
+        for c in cookies:
+            try:
+                ck = QNetworkCookie(QByteArray(c["name"].encode()), QByteArray((c["value"] or "").encode()))
+                ck.setDomain(c["host"])
+                ck.setPath(c["path"] or "/")
+                ck.setSecure(bool(c["secure"]))
+                ck.setHttpOnly(bool(c["httponly"]))
+                try:
+                    ck.setSameSitePolicy(samesite_map.get(c.get("samesite", -1), SS.Default))
+                except Exception:
+                    pass
+                if c.get("expires"):
+                    ck.setExpirationDate(QDateTime.fromSecsSinceEpoch(int(c["expires"])))
+                host = c["host"].lstrip(".")
+                origin = QUrl(f"https://{host}{c['path'] or '/'}")
+                store.setCookie(ck, origin)
+                n += 1
+            except Exception:
+                continue
+        return n
+
     def save_session(self):
         tabs = []
         cur = 0

@@ -280,16 +280,91 @@ def import_passwords(src):
     return out, err
 
 
+# ---------------------------------------------------------------- cookie (sesi login)
+def _chrome_cookie_db(profile):
+    for rel in ("Network/Cookies", "Cookies"):
+        f = profile / rel
+        if f.exists():
+            return f
+    return None
+
+
+def import_cookies(src, domain_filter=None):
+    """(list[dict], error). dict: host,name,value,path,expires(unix|None),secure,httponly,samesite."""
+    out = []
+    keep = domain_filter or (lambda h: True)
+    if src.kind == "firefox":
+        f = src.path / "cookies.sqlite"
+        if not f.exists():
+            return [], None
+        with tempfile.TemporaryDirectory() as tmp:
+            con = _copy_db(f, tmp)
+            try:
+                rows = con.execute("SELECT host, name, value, path, expiry, isSecure, isHttpOnly, sameSite "
+                                   "FROM moz_cookies").fetchall()
+            except sqlite3.Error as e:
+                con.close()
+                return [], f"cookies.sqlite tidak terbaca: {e}"
+            con.close()
+        for host, name, value, path, expiry, secure, httponly, samesite in rows:
+            if not host or not keep(host.lstrip(".")):
+                continue
+            out.append({"host": host, "name": name, "value": value, "path": path or "/",
+                        "expires": int(expiry) if expiry else None, "secure": bool(secure),
+                        "httponly": bool(httponly), "samesite": int(samesite or 0)})
+        return out, None
+
+    if sys.platform == "win32":
+        return [], "impor cookie dari Chrome/Edge di Windows belum didukung (enkripsi khusus Windows)"
+    db = _chrome_cookie_db(src.path)
+    if not db:
+        return [], None
+    with tempfile.TemporaryDirectory() as tmp:
+        con = _copy_db(db, tmp)
+        try:
+            ver = int((con.execute("SELECT value FROM meta WHERE key='version'").fetchone() or [0])[0])
+        except sqlite3.Error:
+            ver = 0
+        try:
+            rows = con.execute("SELECT host_key, name, value, encrypted_value, path, expires_utc, "
+                               "is_secure, is_httponly, samesite FROM cookies").fetchall()
+        except sqlite3.Error as e:
+            con.close()
+            return [], f"tabel cookies tidak terbaca: {e}"
+        con.close()
+    secrets = _chrome_secrets(src.app)
+    failed = 0
+    for host, name, value, enc, path, expires_utc, secure, httponly, samesite in rows:
+        if not host or not keep(host.lstrip(".")):
+            continue
+        val = value
+        if not val and enc:
+            val = chrome_decrypt(enc, secrets, ver)
+            if val is None:
+                failed += 1
+                continue
+        exp = None
+        if expires_utc:
+            exp = int(expires_utc / 1_000_000 - 11644473600)   # mikrodetik sejak 1601 -> unix
+            if exp <= 0:
+                exp = None
+        out.append({"host": host, "name": name, "value": val, "path": path or "/", "expires": exp,
+                    "secure": bool(secure), "httponly": bool(httponly),
+                    "samesite": int(samesite if samesite is not None else -1)})
+    err = f"{failed} cookie tidak bisa didekripsi" if failed else None
+    return out, err
+
+
 # ---------------------------------------------------------------- dialog
 class _Worker(QObject):
     done = Signal(dict)
 
-    def __init__(self, src, what):
+    def __init__(self, src, what, cookie_filter=None):
         super().__init__()
-        self.src, self.what = src, what
+        self.src, self.what, self.cookie_filter = src, what, cookie_filter
 
     def run(self):
-        res = {"bookmarks": [], "history": [], "passwords": [], "errors": []}
+        res = {"bookmarks": [], "history": [], "passwords": [], "cookies": [], "errors": []}
         for key, fn in (("bookmarks", import_bookmarks), ("history", import_history)):
             if key in self.what:
                 try:
@@ -303,6 +378,13 @@ class _Worker(QObject):
                     res["errors"].append(f"password: {err}")
             except Exception as e:
                 res["errors"].append(f"password: {e}")
+        if "cookies" in self.what:
+            try:
+                res["cookies"], err = import_cookies(self.src, self.cookie_filter)
+                if err:
+                    res["errors"].append(f"cookie: {err}")
+            except Exception as e:
+                res["errors"].append(f"cookie: {e}")
         self.done.emit(res)
 
 
@@ -322,15 +404,22 @@ class ImportDialog(QDialog):
         self.cb_bm = QCheckBox("Bookmark", checked=True)
         self.cb_hist = QCheckBox("Riwayat (5.000 terakhir)", checked=True)
         self.cb_pw = QCheckBox("Password (disimpan terenkripsi)", checked=True)
-        for cb in (self.cb_bm, self.cb_hist, self.cb_pw):
+        self.cb_ck = QCheckBox("Cookie dan sesi login (agar tetap masuk, mis. akun Google)", checked=False)
+        for cb in (self.cb_bm, self.cb_hist, self.cb_pw, self.cb_ck):
             f.addRow("", cb)
+        self.ck_google = QCheckBox("Hanya cookie Google (disarankan)", checked=True, enabled=False)
+        self.ck_google.setStyleSheet("margin-left:24px;")
+        f.addRow("", self.ck_google)
+        self.cb_ck.toggled.connect(self.ck_google.setEnabled)
         v.addLayout(f)
-        v.addWidget(QLabel("Tip: tutup browser sumber agar data terbaru ikut terbaca."))
+        v.addWidget(QLabel("Tip: tutup browser sumber agar data terbaru terbaca. Cookie diimpor ke container Default."))
         self.log = QPlainTextEdit(readOnly=True)
         v.addWidget(self.log, 1)
         self.bb = QDialogButtonBox()
         self.btn = self.bb.addButton("Impor", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.bb.addButton(QDialogButtonBox.StandardButton.Close).clicked.connect(self.reject)
+        _close = self.bb.addButton(QDialogButtonBox.StandardButton.Close)
+        _close.setText("Tutup")
+        _close.clicked.connect(self.reject)
         self.btn.clicked.connect(self.start)
         v.addWidget(self.bb)
         if not self.sources:
@@ -340,13 +429,16 @@ class ImportDialog(QDialog):
     def start(self):
         src = self.sources[self.combo.currentIndex()]
         what = {k for k, cb in (("bookmarks", self.cb_bm), ("history", self.cb_hist),
-                                ("passwords", self.cb_pw)) if cb.isChecked()}
+                                ("passwords", self.cb_pw), ("cookies", self.cb_ck)) if cb.isChecked()}
         if not what:
             return
+        cookie_filter = None
+        if "cookies" in what and self.ck_google.isChecked():
+            cookie_filter = lambda h: "google" in h or "youtube" in h or h.endswith("gstatic.com")
         self.btn.setEnabled(False)
         self.log.appendPlainText(f"Mengimpor dari {src.label}…")
         self._thread = QThread(self)
-        self._worker = _Worker(src, what)
+        self._worker = _Worker(src, what, cookie_filter)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.done.connect(self.finish)
@@ -367,6 +459,10 @@ class ImportDialog(QDialog):
                 self.log.appendPlainText(f"✔ Password: {n} baru/diperbarui (dari {len(res['passwords'])})")
             except Exception as e:
                 self.log.appendPlainText(f"✘ Password gagal disimpan: {e}")
+        if res.get("cookies"):
+            n = b.import_cookies(res["cookies"])
+            self.log.appendPlainText(f"✔ Cookie: {n} dipasang (dari {len(res['cookies'])}). "
+                                     "Buka/segarkan situsnya untuk memakai sesi login.")
         for e in res["errors"]:
             self.log.appendPlainText("⚠ " + e)
         self.log.appendPlainText("Selesai.")
