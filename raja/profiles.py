@@ -31,6 +31,39 @@ def clean_user_agent(ua):
     return re.sub(r"\s*QtWebEngine/\S+", "", ua)
 
 
+# User-Agent Firefox terkini untuk "mode kompatibilitas login" (Google/Microsoft sering
+# memblokir browser tertanam berbasis Chromium, tetapi mengizinkan Firefox).
+_FF_VER = "140.0"
+
+
+def _firefox_ua():
+    import sys
+    if sys.platform.startswith("win"):
+        plat = "Windows NT 10.0; Win64; x64"
+    elif sys.platform == "darwin":
+        plat = "Macintosh; Intel Mac OS X 10.15"
+    else:
+        plat = "X11; Linux x86_64"
+    return f"Mozilla/5.0 ({plat}; rv:{_FF_VER}) Gecko/20100101 Firefox/{_FF_VER}"
+
+
+def resolve_user_agent(config, default_ua):
+    choice = (config.get("privacy.user_agent") or "auto").strip()
+    if choice in ("", "auto", "default", "chrome"):
+        return clean_user_agent(default_ua), False
+    if choice == "firefox":
+        return _firefox_ua(), True
+    # string kustom dari pengguna
+    return choice, "firefox" in choice.lower()
+
+
+# Saat UA dipalsukan jadi Firefox, sembunyikan jejak Chromium di JavaScript agar konsisten.
+_UA_SPOOF_JS = """(function(){
+  try { Object.defineProperty(Navigator.prototype, 'userAgentData', {get:()=>undefined, configurable:true}); } catch(e){}
+  try { Object.defineProperty(navigator, 'vendor', {get:()=>'', configurable:true}); } catch(e){}
+})();"""
+
+
 class ProfileManager(QObject):
     profile_created = Signal(object)
 
@@ -67,7 +100,11 @@ class ProfileManager(QObject):
                 QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
             p.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
             p.setHttpCacheMaximumSize(256 * 1024 * 1024)
-        p.setHttpUserAgent(clean_user_agent(p.httpUserAgent()))
+        if not getattr(self, "_default_ua", None):
+            self._default_ua = clean_user_agent(p.httpUserAgent())   # UA Chrome asli, disimpan sekali
+        ua, spoof = resolve_user_agent(self.config, self._default_ua)
+        p.setHttpUserAgent(ua)
+        self._apply_ua_spoof(p, spoof)
         p.setHttpAcceptLanguage("id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7")
         p.setSpellCheckEnabled(False)
         if name != AI:
@@ -131,7 +168,25 @@ class ProfileManager(QObject):
             if name != AI:
                 addons.install(p, self.config)
 
+    def _apply_ua_spoof(self, p, spoof):
+        from PySide6.QtWebEngineCore import QWebEngineScript
+        col = p.scripts()
+        for sc in [x for x in col.toList() if x.name() == "raja-ua-spoof"]:
+            col.remove(sc)
+        if spoof:
+            sc = QWebEngineScript()
+            sc.setName("raja-ua-spoof")
+            sc.setSourceCode(_UA_SPOOF_JS)
+            sc.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            sc.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+            sc.setRunsOnSubFrames(True)
+            col.insert(sc)
+
     def _apply_one(self, name, p):
+        ua, spoof = resolve_user_agent(self.config, getattr(self, "_default_ua", "") or p.httpUserAgent())
+        if p.httpUserAgent() != ua:
+            p.setHttpUserAgent(ua)
+            self._apply_ua_spoof(p, spoof)
         dark = bool(self.config.get("theme.force_dark_web", False))
         p.settings().setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, dark)
         block3p = self.config.get("privacy.block_third_party_cookies", True) and name != AI

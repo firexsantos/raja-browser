@@ -64,6 +64,7 @@ DEFAULTS = {
         "allowlist": [],
     },
     "privacy": {
+        "user_agent": "auto",
         "dns": "system",
         "dns_custom": "",
         "block_third_party_cookies": True,

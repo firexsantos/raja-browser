@@ -117,6 +117,18 @@ class SettingsDialog(QDialog):
                                     "di portal.kampus.ac.id)")
         self.pw_related.setChecked(bool(d.get("passwords", {}).get("suggest_related", False)))
         f.addRow("", self.pw_related)
+        self.ua = QComboBox()
+        self._ua_opts = [("auto", "Bawaan (Chrome)"), ("firefox", "Firefox — untuk login Google/Microsoft yang diblokir")]
+        for val, label in self._ua_opts:
+            self.ua.addItem(label, val)
+        cur_ua = d["privacy"].get("user_agent", "auto")
+        idx = self.ua.findData(cur_ua)
+        if idx < 0:
+            self.ua.addItem(f"Kustom: {cur_ua[:40]}…", cur_ua); idx = self.ua.count() - 1
+        self.ua.setCurrentIndex(max(0, idx))
+        self.ua.setToolTip("Identitas browser. Pilih Firefox bila Google menolak login dengan pesan "
+                           "'browser mungkin tidak aman'. Setelah diubah, buka ulang halaman login.")
+        f.addRow("Identitas browser", self.ua)
         from .dns import PROVIDERS
         self.dns = QComboBox()
         for key, (label, _url) in PROVIDERS.items():
@@ -211,6 +223,7 @@ class SettingsDialog(QDialog):
                             allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])
         d.setdefault("addons", {}).update({k: cb.isChecked() for k, cb in self.addon_boxes.items()})
         d.setdefault("translate", {})["target"] = self.translate.currentData()
+        d["privacy"]["user_agent"] = self.ua.currentData()
         d["privacy"]["dns"] = self.dns.currentData()
         d["privacy"]["dns_custom"] = self.dns_custom.text().strip()
         d["privacy"].update(block_third_party_cookies=self.cookies.isChecked(),

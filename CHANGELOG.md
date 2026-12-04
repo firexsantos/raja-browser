@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Mode kompatibilitas login** (Pengaturan → Privasi → Identitas browser). Google/Microsoft sering
+  menolak login di browser berbasis Chromium tertanam ("browser mungkin tidak aman"). Pilihan "Firefox"
+  mengganti User-Agent ke Firefox dan menyembunyikan jejak Chromium (`navigator.userAgentData`, `vendor`)
+  agar penyamaran konsisten. Sering berhasil, tetapi tidak dijamin: mesin Qt tetap mengirim header
+  `Sec-CH-UA: Chromium` yang tidak bisa diubah, dan Google bisa memakainya.
+
 ## [0.9.3] - 2026-12-02
 
 ### Diperbaiki

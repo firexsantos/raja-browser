@@ -161,5 +161,6 @@ scripts/release.sh      menerbitkan versi baru
   membuat aplikasi crash (bug di Qt/PySide6 6.12.1). Fitur ini menunggu perbaikan dari PySide6.
 - **Video mengambang** memakai jendela sendiri karena Picture-in-Picture bawaan Chromium belum
   didukung Qt WebEngine.
-- Login Google di panel AI kadang diblokir Google untuk browser tertanam. Kalau itu terjadi, pakai login email.
+- Login Google/Microsoft kadang diblokir ("browser mungkin tidak aman") karena mesin Chromium tertanam.
+  Coba Pengaturan → Privasi → Identitas browser → "Firefox" (sering berhasil, tidak dijamin), atau login lewat email.
 - Data disimpan di `~/.local/share/raja-browser/`, pengaturan di `~/.config/raja-browser/`.
