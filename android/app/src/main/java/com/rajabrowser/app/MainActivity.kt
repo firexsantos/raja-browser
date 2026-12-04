@@ -200,6 +200,7 @@ class MainActivity : AppCompatActivity() {
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
     override fun onBackPressed() {
+        if (fullView != null) { exitFullscreen(); return }
         val w = web()
         if (w != null && w.canGoBack()) w.goBack()
         else if (tabs.size > 1) closeTab(current)
@@ -216,6 +217,9 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 11, 0, "Bookmark & Riwayat")
         m.add(0, 12, 0, "📖 Mode baca")
         m.add(0, 13, 0, "⏩ Kecepatan video")
+        m.add(0, 17, 0, "📸 Screenshot")
+        m.add(0, 18, 0, "✨ Panel AI")
+        m.add(0, 19, 0, "✨ Kirim halaman ke AI")
         m.add(0, 1, 0, "Tab baru")
         m.add(0, 2, 0, "Tab privat")
         m.add(0, 3, 0, "Bagikan")
@@ -238,6 +242,9 @@ class MainActivity : AppCompatActivity() {
                 11 -> openLibrary()
                 12 -> web()?.let { readerMode(it) }
                 13 -> web()?.let { speedDialog(it) }
+                17 -> web()?.let { screenshot(it) }
+                18 -> startActivity(Intent(this, AiActivity::class.java))
+                19 -> web()?.let { sendToAi(it) }
                 15 -> startActivity(Intent(this, PasswordsActivity::class.java))
                 16 -> tabs.getOrNull(current)?.let { t ->
                     val h = t.view.url?.let { Uri.parse(it) }
@@ -305,6 +312,56 @@ class MainActivity : AppCompatActivity() {
             t.ytHandler = Addons.installDocumentStart(t.view)
         }
         web()?.reload()
+    }
+
+    private fun screenshot(w: WebView) {
+        try {
+            val bmp = android.graphics.Bitmap.createBitmap(w.width, w.height, android.graphics.Bitmap.Config.ARGB_8888)
+            w.draw(android.graphics.Canvas(bmp))
+            val f = java.io.File(cacheDir, "shot.png")
+            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            startActivity(Intent(this, AnnotateActivity::class.java).putExtra("path", f.absolutePath))
+        } catch (e: Exception) { toast("Screenshot gagal: ${e.message}") }
+    }
+
+    private fun sendToAi(w: WebView) {
+        w.evaluateJavascript(Addons.script("reader_extract")) { result ->
+            try {
+                val d = JSONObject(JSONTokener(result).nextValue() as String)
+                val sel = d.optString("selection").trim()
+                val body = (if (sel.isNotEmpty()) sel else d.optString("text")).take(15000)
+                val prompt = (if (sel.isNotEmpty()) "Tolong jelaskan teks berikut" else "Tolong ringkas halaman berikut") +
+                    ":\n\nJudul: ${d.optString("title")}\nURL: ${d.optString("url")}\n\n$body"
+                startActivity(Intent(this, AiActivity::class.java).putExtra("text", prompt))
+            } catch (e: Exception) { toast("Gagal mengambil isi halaman") }
+        }
+    }
+
+    // ---------------------------------------------------------------- unggah file & layar penuh
+    private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val pickFiles = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()
+    ) { uris -> fileCallback?.onReceiveValue(uris.toTypedArray()); fileCallback = null }
+
+    private var fullView: View? = null
+    private var fullCallback: WebChromeClient.CustomViewCallback? = null
+
+    private fun enterFullscreen(v: View, cb: WebChromeClient.CustomViewCallback) {
+        if (fullView != null) { cb.onCustomViewHidden(); return }
+        fullView = v; fullCallback = cb
+        (window.decorView as android.widget.FrameLayout).addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    private fun exitFullscreen() {
+        val v = fullView ?: return
+        (window.decorView as android.widget.FrameLayout).removeView(v)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        fullView = null; fullCallback?.onCustomViewHidden(); fullCallback = null
     }
 
     private fun speedDialog(w: WebView) {
@@ -454,6 +511,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         override fun onReceivedTitle(view: WebView, title: String?) { tab.title = title ?: tab.title }
+        override fun onShowFileChooser(v: WebView, cb: android.webkit.ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+            fileCallback?.onReceiveValue(null); fileCallback = cb
+            return try { pickFiles.launch(p.acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"); true }
+            catch (_: Exception) { fileCallback = null; false }
+        }
+        override fun onShowCustomView(v: View, cb: CustomViewCallback) = enterFullscreen(v, cb)
+        override fun onHideCustomView() = exitFullscreen()
         override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, msg: android.os.Message): Boolean {
             // tautan "buka di tab baru"
             newTab(null, tab.incognito)
