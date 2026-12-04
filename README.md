@@ -32,7 +32,7 @@ Unduh dari halaman **[Releases](https://github.com/firexsantos/raja-browser/rele
 | Windows 10/11 | `raja-browser-<versi>-setup.exe` | Jalankan installer. Tidak butuh hak admin. |
 | Debian / Ubuntu | `raja-browser_<versi>_amd64.deb` | `sudo apt install ./raja-browser_<versi>_amd64.deb` |
 | Dari source (Linux) | — | `./run.sh` (lalu opsional `./install-desktop.sh` untuk menu aplikasi) |
-| Android | `raja-browser-<versi>-android.apk` | Pasang di HP (aktifkan "sumber tidak dikenal"). Aplikasi terpisah berbasis WebView — lihat [android/](android/) |
+| Android 8.0+ | `raja-browser-<versi>-android.apk` | Pasang di HP (aktifkan "sumber tidak dikenal"). Aplikasi terpisah berbasis WebView dengan password, sinkronisasi, pemblokir iklan, panel AI — lihat [android/](android/) |
 
 Keaslian file bisa dicek dengan `SHA256SUMS` di halaman rilis.
 

@@ -19,4 +19,13 @@ object Prefs {
     var sponsorBlock: Boolean get() = get("sponsorblock"); set(v) = set("sponsorblock", v)
     var cookieBanners: Boolean get() = get("cookie_banners"); set(v) = set("cookie_banners", v)
     var videoSpeed: Boolean get() = get("video_speed"); set(v) = set("video_speed", v)
+    var remoteDebug: Boolean get() = sp.getBoolean("remote_debug", false); set(v) = set("remote_debug", v)
+
+    /** Container (profil terpisah dengan cookie sendiri), mirip versi desktop. */
+    var containers: List<String>
+        get() = try {
+            val a = org.json.JSONArray(sp.getString("containers", null) ?: return listOf("Pribadi", "Kerja", "Belanja", "Sosial"))
+            (0 until a.length()).map { a.getString(it) }
+        } catch (_: Exception) { listOf("Pribadi", "Kerja", "Belanja", "Sosial") }
+        set(v) = sp.edit().putString("containers", org.json.JSONArray(v).toString()).apply()
 }

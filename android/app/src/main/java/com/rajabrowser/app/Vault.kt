@@ -24,6 +24,10 @@ object Vault {
     val entries = ArrayList<Cred>()
     private var loaded = false
 
+    /** true bila brankas ada tetapi gagal dibuka — jangan ditimpa dan jangan ikut disinkronkan. */
+    var broken = false; private set
+    var rev = 0L; private set
+
     fun init(ctx: Context) {
         if (loaded) return
         file = File(ctx.filesDir, "vault.bin")
@@ -42,7 +46,7 @@ object Vault {
     }
 
     private fun load() {
-        entries.clear()
+        entries.clear(); broken = false
         if (!file.exists()) return
         try {
             val raw = file.readBytes()
@@ -54,15 +58,14 @@ object Vault {
                 entries.add(Cred(o.getString("id"), o.getString("host"), o.optString("username"),
                     o.getString("password"), o.optLong("created"), o.optLong("updated")))
             }
-        } catch (_: Exception) { }
+        } catch (_: Exception) { broken = true; entries.clear() }
     }
 
     private fun save() {
+        if (broken) throw IllegalStateException("Brankas password tidak bisa dibuka")
+        rev++
         val arr = JSONArray()
-        entries.forEach { e ->
-            arr.put(JSONObject().put("id", e.id).put("host", e.host).put("username", e.username)
-                .put("password", e.password).put("created", e.created).put("updated", e.updated))
-        }
+        entries.forEach { arr.put(toJson(it)) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val tmp = File(file.parentFile, "vault.bin.tmp")
@@ -98,6 +101,22 @@ object Vault {
     }
 
     fun remove(c: Cred) { entries.remove(c); save() }
+
+    private fun toJson(e: Cred) = JSONObject().put("id", e.id).put("host", e.host).put("username", e.username)
+        .put("password", e.password).put("created", e.created).put("updated", e.updated)
+
+    fun snapshot(): List<JSONObject> = entries.map { toJson(it) }
+
+    fun replaceAll(list: List<JSONObject>) {
+        if (broken) return
+        entries.clear()
+        list.forEach { o ->
+            entries.add(Cred(o.optString("id").ifBlank { java.util.UUID.randomUUID().toString().take(12) },
+                hostKey(o.optString("host")), o.optString("username"), o.optString("password"),
+                o.optLong("created"), if (o.has("updated")) o.optLong("updated") else o.optLong("created")))
+        }
+        save()
+    }
 
     /** Password acak kuat (tanpa karakter mirip seperti l/1/O/0) — sama seperti desktop. */
     fun generate(length: Int = 20): String {

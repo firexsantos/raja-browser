@@ -1,0 +1,107 @@
+{
+ "auth_key": "02585bf1d61e0fa317e65481cc8c982f982723c15dcce586e0bec3967ee52acc",
+ "merge": {
+  "local": [
+   {
+    "url": "https://a.com/",
+    "added": 100
+   },
+   {
+    "url": "https://b.com",
+    "added": 200,
+    "updated": 300
+   },
+   {
+    "url": "https://c.com",
+    "added": 50
+   }
+  ],
+  "remote": [
+   {
+    "url": "https://A.com",
+    "added": 150,
+    "title": "remote"
+   },
+   {
+    "url": "https://d.com",
+    "added": 10
+   },
+   {
+    "url": "https://c.com",
+    "added": 40
+   }
+  ],
+  "tomb_local": {
+   "https://d.com": 1796401884
+  },
+  "tomb_remote": {
+   "https://c.com": 45,
+   "https://old.com": 1779121889,
+   "https://e.com": 1796401879
+  },
+  "now": 1796401889,
+  "items": [
+   {
+    "url": "https://A.com",
+    "added": 150,
+    "title": "remote"
+   },
+   {
+    "url": "https://c.com",
+    "added": 50
+   },
+   {
+    "url": "https://b.com",
+    "added": 200,
+    "updated": 300
+   }
+  ],
+  "tombs": {
+   "https://e.com": 1796401879,
+   "https://d.com": 1796401884
+  }
+ },
+ "history": {
+  "local": [
+   [
+    "https://x.com",
+    "X baru",
+    500
+   ],
+   [
+    "https://y.com",
+    "Y",
+    100
+   ]
+  ],
+  "remote": [
+   [
+    "https://x.com",
+    "X lama",
+    400
+   ],
+   [
+    "https://z.com",
+    "Z",
+    300
+   ]
+  ],
+  "merged": [
+   [
+    "https://x.com",
+    "X baru",
+    500
+   ],
+   [
+    "https://z.com",
+    "Z",
+    300
+   ],
+   [
+    "https://y.com",
+    "Y",
+    100
+   ]
+  ]
+ }
+}

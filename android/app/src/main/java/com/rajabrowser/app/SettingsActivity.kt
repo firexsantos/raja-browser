@@ -76,6 +76,10 @@ class SettingsActivity : AppCompatActivity() {
         toggle("SponsorBlock", "Lewati sponsor, intro, ajakan subscribe di YouTube", { Prefs.sponsorBlock }, { Prefs.sponsorBlock = it })
         toggle("Pengatur kecepatan video", "Ingat kecepatan per situs (atur lewat menu)", { Prefs.videoSpeed }, { Prefs.videoSpeed = it })
 
+        header("PENGEMBANG")
+        toggle("Debug jarak jauh (DevTools)", "Sambungkan HP lewat USB, lalu buka chrome://inspect di Chrome komputer",
+            { Prefs.remoteDebug }, { Prefs.remoteDebug = it; android.webkit.WebView.setWebContentsDebuggingEnabled(it) })
+
         header("DATA")
         list.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Hapus semua riwayat"

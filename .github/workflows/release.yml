@@ -89,11 +89,14 @@ jobs:
           CODE=$(echo "$VER" | awk -F. '{print ($1*10000)+($2*100)+$3}')
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
           sed -i "s/versionCode = [0-9]*/versionCode = $CODE/" android/app/build.gradle.kts
-      - name: Build APK (debug, bisa dipasang)
+      - name: Uji unit (kompatibilitas sinkronisasi dengan desktop)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Build APK (debug, bisa dipasang)
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon
       - name: Ganti nama APK
         run: |
           mkdir -p out

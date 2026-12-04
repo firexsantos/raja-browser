@@ -2,6 +2,25 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (Android)
+- **Pengelola password** terenkripsi (AES-256-GCM, kunci Android Keystore): tawaran simpan saat login, pilih akun
+  untuk mengisi, pembuat password kuat; layar password dikunci biometrik/kunci layar dan diblokir dari screenshot.
+- **Sinkronisasi end-to-end** ke server Raja (VPS sendiri / Raja Cloud) — bookmark, password, riwayat. Format dan
+  protokol identik dengan desktop (diuji end-to-end melawan server dan kode sinkronisasi desktop).
+- Pemblokir iklan YouTube, **SponsorBlock**, penghilang banner cookie, pengatur kecepatan video.
+- **Mode baca**, **screenshot dengan editor** (pena, stabilo, panah, kotak, teks), **panel AI** + kirim halaman ke AI.
+- **Container** (cookie terpisah per container), lihat sumber halaman, debug jarak jauh (DevTools lewat chrome://inspect).
+- Layar Pengaturan; unggah file dan video layar penuh kini berfungsi.
+
+### Diperbaiki (Android)
+- **Tab privat kini benar-benar terisolasi**: sebelumnya tab privat berbagi cookie/login dengan tab biasa (WebView
+  memakai satu penyimpanan cookie). Kini memakai profil terpisah yang dihapus saat tab privat terakhir ditutup.
+
+### Diubah (Android)
+- Versi Android minimum naik dari 7.0 ke **8.0**.
+
 ## [0.9.7] - 2026-12-04
 
 ### Ditambahkan (Android)

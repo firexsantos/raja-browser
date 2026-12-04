@@ -55,6 +55,11 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
         </provider>
 
+        <activity android:name=".SyncActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.Raja"/>
+
+        <activity android:name=".SourceActivity" android:exported="false" android:theme="@style/Theme.Raja"/>
+
         <activity android:name=".SettingsActivity" android:exported="false"
             android:parentActivityName=".MainActivity" android:theme="@style/Theme.Raja"/>
     </application>

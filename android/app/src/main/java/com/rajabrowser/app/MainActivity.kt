@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
     private val searchTpl = "https://duckduckgo.com/?q=%s"
     private val home = "https://duckduckgo.com"
 
-    class Tab(val view: WebView, var incognito: Boolean) {
+    class Tab(val view: WebView, var incognito: Boolean, val container: String? = null) {
         var title: String = "Tab Baru"
         var pageHost: String? = null
         var ytHandler: ScriptHandler? = null
@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
         Addons.load(applicationContext)
         Store.init(applicationContext)
         Vault.init(applicationContext)
+        SyncManager.init(applicationContext)
+        WebView.setWebContentsDebuggingEnabled(Prefs.remoteDebug)
 
         ui.btnBack.setOnClickListener { val w = web(); if (w != null && w.canGoBack()) w.goBack() }
         ui.btnReload.setOnClickListener { web()?.let { if (it.progress < 100) it.stopLoading() else it.reload() } }
@@ -81,8 +83,16 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- tab
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newTab(url: String?, incognito: Boolean) {
+    private fun containerProfile(name: String) = "Container-$name"
+
+    private fun newTab(url: String?, incognito: Boolean, container: String? = null) {
         val wv = WebView(this)
+        // container: profil terpisah (cookie & penyimpanan sendiri), seperti container di desktop
+        var cont = container
+        if (cont != null && !incognito) {
+            if (profilesSupported) { try { WebViewCompat.setProfile(wv, containerProfile(cont)) } catch (_: Exception) { cont = null } }
+            else { toast("Container butuh WebView versi baru (perbarui Android System WebView)"); cont = null }
+        }
         // tab privat: profil terpisah (cookie, storage, cache sendiri) bila WebView mendukung
         if (incognito && profilesSupported) {
             try { WebViewCompat.setProfile(wv, privateProfile) } catch (_: Exception) { }
@@ -108,7 +118,7 @@ class MainActivity : AppCompatActivity() {
 
         if (incognito && !profilesSupported) s.cacheMode = WebSettings.LOAD_NO_CACHE
 
-        val tab = Tab(wv, incognito)
+        val tab = Tab(wv, incognito, cont)
         wv.addJavascriptInterface(Addons.Bridge(wv), "__rajaBridge")
         tab.ytHandler = Addons.installDocumentStart(wv)
         // pesan formulir login: origin asli & frame utama diketahui, jadi iframe pihak ketiga diabaikan
@@ -167,7 +177,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateTabCount() { ui.tabCount.text = tabs.size.toString() }
 
     private fun showTabs() {
-        val names = tabs.mapIndexed { i, t -> (if (t.incognito) "🕶 " else "") + (t.title.ifBlank { "Tab" }) }.toTypedArray()
+        val names = tabs.mapIndexed { _, t ->
+            (if (t.incognito) "🕶 " else "") + (t.container?.let { "[$it] " } ?: "") + t.title.ifBlank { "Tab" } }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Tab (${tabs.size})")
             .setItems(names) { _, i -> switchTo(i) }
@@ -199,6 +210,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
+    // ---------------------------------------------------------------- sinkron otomatis
+    private fun localRev() = Store.bookmarksRev + Vault.rev + (if (SyncManager.syncHistory) Store.historyRev else 0)
+    private var syncedRev = -1L
+
+    override fun onResume() {
+        super.onResume()
+        val now = System.currentTimeMillis() / 1000
+        if (SyncManager.enabled && now - SyncManager.lastSync > 600) {
+            val rev = localRev(); SyncManager.syncNow { msg -> if (msg.startsWith("✔")) syncedRev = rev }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // saat aplikasi ditinggalkan: kirim perubahan (bila ada) — tidak setiap membuka sub-layar
+        if (SyncManager.enabled && localRev() != syncedRev && !SyncManager.isRunning) {
+            val rev = localRev(); SyncManager.syncNow { msg -> if (msg.startsWith("✔")) syncedRev = rev }
+        }
+    }
+
     override fun onBackPressed() {
         if (fullView != null) { exitFullscreen(); return }
         val w = web()
@@ -222,13 +253,16 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 19, 0, "✨ Kirim halaman ke AI")
         m.add(0, 1, 0, "Tab baru")
         m.add(0, 2, 0, "Tab privat")
+        m.add(0, 21, 0, "🗂 Tab baru di container…")
         m.add(0, 3, 0, "Bagikan")
         m.add(0, 4, 0, "Cari di halaman")
+        m.add(0, 22, 0, "</> Sumber halaman")
         val desktop = m.add(0, 5, 0, "Situs versi desktop"); desktop.isCheckable = true
         desktop.isChecked = web()?.settings?.userAgentString?.contains("Mobile") == false
         val ad = m.add(0, 6, 0, "Pemblokir iklan (${AdBlocker.count()} domain)"); ad.isCheckable = true
         ad.isChecked = AdBlocker.enabled
         m.add(0, 7, 0, "Buka di Chrome")
+        m.add(0, 20, 0, "☁ Sinkronisasi")
         m.add(0, 15, 0, "🔑 Password tersimpan")
         if (Vault.forHost(web()?.url?.let { Uri.parse(it).host }).isNotEmpty()) m.add(0, 16, 0, "🔑 Isi password di halaman ini")
         m.add(0, 14, 0, "⚙ Pengaturan")
@@ -246,6 +280,7 @@ class MainActivity : AppCompatActivity() {
                 18 -> startActivity(Intent(this, AiActivity::class.java))
                 19 -> web()?.let { sendToAi(it) }
                 15 -> startActivity(Intent(this, PasswordsActivity::class.java))
+                20 -> startActivity(Intent(this, SyncActivity::class.java))
                 16 -> tabs.getOrNull(current)?.let { t ->
                     val h = t.view.url?.let { Uri.parse(it) }
                     if (h != null) offerAccounts(t, h.host ?: "", false, manual = true)
@@ -253,6 +288,8 @@ class MainActivity : AppCompatActivity() {
                 14 -> settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
                 1 -> newTab(home, false)
                 2 -> newTab(home, true)
+                21 -> containerDialog()
+                22 -> web()?.let { viewSource(it) }
                 3 -> web()?.url?.let {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, it)
@@ -362,6 +399,43 @@ class MainActivity : AppCompatActivity() {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         fullView = null; fullCallback?.onCustomViewHidden(); fullCallback = null
+    }
+
+    private fun containerDialog() {
+        if (!profilesSupported) { toast("Container butuh WebView versi baru (perbarui Android System WebView)"); return }
+        val list = Prefs.containers
+        AlertDialog.Builder(this).setTitle("Tab baru di container")
+            .setItems((list.map { "🗂 $it" } + "➕ Tambah container" + "✕ Hapus container").toTypedArray()) { _, i ->
+                when (i) {
+                    in list.indices -> newTab(home, false, list[i])
+                    list.size -> {
+                        val input = android.widget.EditText(this).apply { hint = "Nama container" }
+                        AlertDialog.Builder(this).setTitle("Container baru").setView(input)
+                            .setPositiveButton("Tambah") { _, _ ->
+                                val n = input.text.toString().trim().take(30)
+                                if (n.isNotEmpty() && n !in list) Prefs.containers = list + n
+                            }.setNegativeButton("Batal", null).show()
+                    }
+                    else -> AlertDialog.Builder(this).setTitle("Hapus container")
+                        .setItems(list.toTypedArray()) { _, j ->
+                            val n = list[j]
+                            if (tabs.any { it.container == n }) { toast("Tutup dulu tab di container $n"); return@setItems }
+                            Prefs.containers = list - n
+                            try { ProfileStore.getInstance().deleteProfile(containerProfile(n)) } catch (_: Exception) { }
+                            toast("Container $n dan datanya dihapus")
+                        }.setNegativeButton("Batal", null).show()
+                }
+            }.setNegativeButton("Tutup", null).show()
+    }
+
+    private fun viewSource(w: WebView) {
+        w.evaluateJavascript("document.documentElement.outerHTML") { result ->
+            try {
+                val html = JSONTokener(result).nextValue() as String
+                val f = java.io.File(cacheDir, "source.html").apply { writeText("<!DOCTYPE html>\n$html") }
+                startActivity(Intent(this, SourceActivity::class.java).putExtra("path", f.absolutePath).putExtra("url", w.url))
+            } catch (e: Exception) { toast("Gagal mengambil sumber halaman") }
+        }
     }
 
     private fun speedDialog(w: WebView) {
@@ -520,7 +594,7 @@ class MainActivity : AppCompatActivity() {
         override fun onHideCustomView() = exitFullscreen()
         override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, msg: android.os.Message): Boolean {
             // tautan "buka di tab baru"
-            newTab(null, tab.incognito)
+            newTab(null, tab.incognito, tab.container)
             val transport = msg.obj as WebView.WebViewTransport
             transport.webView = web()
             msg.sendToTarget()

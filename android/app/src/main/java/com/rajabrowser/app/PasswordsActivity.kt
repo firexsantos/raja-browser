@@ -86,7 +86,8 @@ class PasswordsActivity : AppCompatActivity() {
         // pakai ulang adapter bookmark: judul = situs, baris kedua = username, url = id entri
         adapter.submit(shown.map { Store.Entry(it.id, "${it.host}\n${it.username.ifBlank { "(tanpa username)" }}", 0) })
         val empty = findViewById<TextView>(R.id.empty)
-        empty.text = if (Vault.entries.isEmpty()) "Belum ada password tersimpan.\nRaja Browser akan menawarkan menyimpan saat Anda login." else "Tidak ditemukan"
+        empty.text = if (Vault.broken) "⚠ Brankas password tidak bisa dibuka di perangkat ini.\nData tidak diubah; sinkronisasi password dinonaktifkan sementara."
+            else if (Vault.entries.isEmpty()) "Belum ada password tersimpan.\nRaja Browser akan menawarkan menyimpan saat Anda login." else "Tidak ditemukan"
         empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
         findViewById<View>(R.id.list).visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -123,7 +124,10 @@ class PasswordsActivity : AppCompatActivity() {
     private fun confirmDelete(c: Vault.Cred) {
         AlertDialog.Builder(this).setTitle("Hapus password?")
             .setMessage("${c.username} di ${c.host}")
-            .setPositiveButton("Hapus") { _, _ -> Vault.remove(c); refresh() }
+            .setPositiveButton("Hapus") { _, _ ->
+                try { Vault.remove(c) } catch (e: Exception) { Toast.makeText(this, "Gagal menghapus: ${e.message}", Toast.LENGTH_LONG).show() }
+                refresh()
+            }
             .setNegativeButton("Batal", null).show()
     }
 }
