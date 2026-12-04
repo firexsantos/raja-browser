@@ -39,5 +39,8 @@
 
         <activity android:name=".LibraryActivity" android:exported="false"
             android:parentActivityName=".MainActivity" android:theme="@style/Theme.Raja"/>
+
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:parentActivityName=".MainActivity" android:theme="@style/Theme.Raja"/>
     </application>
 </manifest>
