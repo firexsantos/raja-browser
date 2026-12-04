@@ -2,6 +2,22 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (Android)
+- **Update otomatis**: saat dibuka (maks. tiap 12 jam) aplikasi mengecek GitHub Releases; bila ada versi baru,
+  APK diunduh, diverifikasi dengan SHA256SUMS dan tanda tangannya dicocokkan dengan aplikasi terpasang, lalu
+  layar pemasangan Android dibuka (Android mewajibkan satu ketukan "Instal"). Bisa dimatikan / dicek manual di Pengaturan.
+
+### Diperbaiki (Android)
+- **APK kini ditandatangani kunci rilis permanen.** Sebelumnya setiap rilis memakai kunci debug acak dari CI,
+  sehingga APK baru tidak bisa dipasang di atas versi lama. CI kini menolak merilis APK yang sertifikatnya
+  bukan kunci rilis Raja Browser.
+
+### Perlu dilakukan sekali (pengguna Android v0.9.6–v0.9.9)
+- Karena kuncinya berubah, **sinkronkan data lalu uninstall** versi lama sebelum memasang v0.9.10.
+  Setelah itu update berikutnya cukup dipasang di atasnya (atau lewat update otomatis).
+
 ## [0.9.9] - 2026-12-04
 
 ### Diubah

@@ -76,6 +76,14 @@ class SettingsActivity : AppCompatActivity() {
         toggle("SponsorBlock", "Lewati sponsor, intro, ajakan subscribe di YouTube", { Prefs.sponsorBlock }, { Prefs.sponsorBlock = it })
         toggle("Pengatur kecepatan video", "Ingat kecepatan per situs (atur lewat menu)", { Prefs.videoSpeed }, { Prefs.videoSpeed = it })
 
+        header("UPDATE")
+        toggle("Periksa update otomatis", "Cek rilis baru di GitHub saat aplikasi dibuka (maks. tiap 12 jam)",
+            { Prefs.autoUpdate }, { Prefs.autoUpdate = it })
+        list.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Periksa update sekarang"
+            setOnClickListener { Updater.check(this@SettingsActivity, manual = true) }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), dp(4), dp(12), 0) })
+
         header("PENGEMBANG")
         toggle("Debug jarak jauh (DevTools)", "Sambungkan HP lewat USB, lalu buka chrome://inspect di Chrome komputer",
             { Prefs.remoteDebug }, { Prefs.remoteDebug = it; android.webkit.WebView.setWebContentsDebuggingEnabled(it) })

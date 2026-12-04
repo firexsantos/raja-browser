@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
         // sisa tab privat dari sesi sebelumnya (mis. aplikasi dimatikan paksa) dibuang
         if (profilesSupported) try { ProfileStore.getInstance().deleteProfile(privateProfile) } catch (_: Exception) { }
 
+        if (Prefs.autoUpdate) ui.root.postDelayed({ if (!isFinishing) Updater.check(this, manual = false) }, 4000)
+
         val startUrl = intent?.dataString ?: home
         newTab(startUrl, false)
     }
@@ -246,6 +248,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.resumePending(this)
         val now = System.currentTimeMillis() / 1000
         if (SyncManager.enabled && now - SyncManager.lastSync > 600) {
             val rev = localRev(); SyncManager.syncNow { msg -> if (msg.startsWith("✔")) syncedRev = rev }

@@ -90,19 +90,37 @@ jobs:
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
           sed -i "s/versionCode = [0-9]*/versionCode = $CODE/" android/app/build.gradle.kts
       - uses: gradle/actions/setup-gradle@v4      # cache dependensi Gradle antar-rilis
-      - name: Uji unit dan build APK (dengan percobaan ulang bila repositori membalas 429)
+      - name: Siapkan kunci tanda tangan rilis
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret ANDROID_KEYSTORE_B64 tidak ada — APK tidak boleh dirilis tanpa kunci permanen"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/raja-release.jks"
+      - name: Uji unit dan build APK rilis (dengan percobaan ulang bila repositori membalas 429)
         working-directory: android
+        env:
+          RAJA_KEYSTORE: ${{ runner.temp }}/raja-release.jks
+          RAJA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAJA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           chmod +x gradlew
           for i in 1 2 3; do
-            ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon && exit 0
+            ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon && exit 0
             echo "Percobaan $i gagal — menunggu lalu mencoba lagi"; sleep $((i * 30))
           done
           exit 1
+      - name: Pastikan APK ditandatangani kunci rilis permanen
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$SIGNER" verify --print-certs "$APK" | tee certs.txt
+          grep -q "SHA-256 digest: 0e3aae9faaeacca166068cbaa4a0dc0b2ad51b4af35b63e479f719e40e81952c" certs.txt \
+            || { echo "::error::Sertifikat APK bukan kunci rilis Raja Browser"; exit 1; }
+          rm -f "$RUNNER_TEMP/raja-release.jks"
       - name: Ganti nama APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/raja-browser-${GITHUB_REF_NAME#v}-android.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/raja-browser-${GITHUB_REF_NAME#v}-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: apk

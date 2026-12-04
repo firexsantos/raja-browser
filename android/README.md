@@ -18,6 +18,21 @@ Android System WebView versi baru (fitur *multi-profile*; perbarui lewat Play St
 | Sinkronisasi | **end-to-end ke server Raja** (VPS sendiri / Raja Cloud) — bookmark, password, riwayat; format & protokol sama dengan desktop |
 | Lainnya | screenshot dengan editor (pena, stabilo, panah, kotak, teks), **panel AI** (Claude/ChatGPT/Gemini) + kirim halaman ke AI, lihat sumber halaman, debug jarak jauh (DevTools lewat `chrome://inspect`) |
 
+## Update
+Aplikasi mengecek GitHub Releases saat dibuka (maks. tiap 12 jam; bisa dimatikan di Pengaturan). APK baru
+diverifikasi dengan `SHA256SUMS` dan tanda tangannya harus sama dengan aplikasi terpasang sebelum layar
+pemasangan Android dibuka. Android tidak mengizinkan aplikasi di luar Play Store memasang update tanpa
+konfirmasi, jadi pengguna mengetuk "Instal" sekali.
+
+## Kunci tanda tangan rilis
+APK rilis ditandatangani satu kunci permanen. Di CI kunci diambil dari GitHub secrets
+`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan CI menolak merilis APK yang
+sertifikatnya bukan kunci itu (SHA-256 `0e3aae9f…0e81952c`). **Simpan cadangan keystore di tempat aman** —
+jika hilang, aplikasi tidak bisa diperbarui lagi dan pengguna harus uninstall. Kunci tidak pernah ada di repo.
+
+Build rilis lokal: `RAJA_KEYSTORE=/path/raja-release.jks RAJA_KEYSTORE_PASSWORD=… ./gradlew :app:assembleRelease`.
+Build debug memakai ID `com.rajabrowser.app.debug`, jadi bisa terpasang berdampingan dengan versi rilis.
+
 ## Tidak ada di Android (dan alasannya)
 - **Pengunduh video (yt-dlp)** — yt-dlp adalah program Python; membawanya ke Android perlu runtime Python + ffmpeg yang besar dan rapuh. Tautan video langsung tetap bisa diunduh.
 - **DevTools di dalam aplikasi** — WebView tidak menyediakannya; gunakan *debug jarak jauh* (Pengaturan → Pengembang).
@@ -36,7 +51,7 @@ Perlu Android SDK + JDK 17.
 
 ```bash
 cd android
-JAVA_HOME=/path/ke/jdk-17 ./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+JAVA_HOME=/path/ke/jdk-17 ./gradlew :app:assembleDebug        # APK debug (ID .debug)
 JAVA_HOME=/path/ke/jdk-17 ./gradlew :app:testDebugUnitTest    # uji kompatibilitas sinkronisasi dengan desktop
 ```
 
@@ -46,5 +61,4 @@ Uji end-to-end sinkronisasi (HP Kotlin ⇄ `server/raja_sync_server.py` ⇄ `raj
 scripts/test_android_sync.sh
 ```
 
-APK debug ditandatangani kunci debug Android, jadi bisa langsung dipasang (aktifkan "Instal dari sumber tidak
-dikenal"). GitHub Actions menjalankan uji unit dan membangun APK untuk setiap rilis.
+GitHub Actions menjalankan uji unit dan membangun APK rilis bertanda tangan untuk setiap rilis.

@@ -15,8 +15,24 @@ android {
         versionName = "0.1.0"
     }
 
+    // Kunci rilis permanen: dibaca dari variabel lingkungan (CI: GitHub secrets). Tidak pernah ada di repo.
+    // APK update harus ditandatangani kunci yang SAMA, kalau tidak Android menolak memasangnya.
+    val ks = System.getenv("RAJA_KEYSTORE")
+    signingConfigs {
+        if (ks != null) create("release") {
+            storeFile = file(ks)
+            storePassword = System.getenv("RAJA_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("RAJA_KEY_ALIAS") ?: "raja"
+            keyPassword = System.getenv("RAJA_KEY_PASSWORD") ?: System.getenv("RAJA_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"          // bisa terpasang berdampingan dengan versi rilis
+        }
         release {
+            if (ks != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -26,7 +42,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { viewBinding = true }
+    buildFeatures { viewBinding = true; buildConfig = true }
     testOptions {
         unitTests.all { t ->
             listOf("RAJA_SYNC_URL", "RAJA_PY").forEach { k -> System.getenv(k)?.let { t.environment(k, it) } }
