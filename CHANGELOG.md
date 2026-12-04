@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.11] - 2026-12-05
 
 ### Diperbaiki (Android)
 - **Halaman ter-reload saat menggulir ke atas padahal belum di paling atas.** Tarik-untuk-muat-ulang kini memeriksa
