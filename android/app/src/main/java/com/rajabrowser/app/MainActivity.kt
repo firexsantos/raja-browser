@@ -63,7 +63,10 @@ class MainActivity : AppCompatActivity() {
         var popupTappedLink = false
     }
 
-    private val privateProfile = "Privat"
+    /** Setiap sesi privat memakai profil baru (nama unik), jadi sisa sesi lama tidak mungkin terbawa
+     *  walau penghapusan profil tertunda karena WebView belum benar-benar dilepas. */
+    private var privateProfile = newPrivateName()
+    private fun newPrivateName() = "Privat-" + System.currentTimeMillis().toString(36)
     private val profilesSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,7 +107,7 @@ class MainActivity : AppCompatActivity() {
         refreshBadge()
 
         // sisa tab privat dari sesi sebelumnya (mis. aplikasi dimatikan paksa) dibuang
-        if (profilesSupported) try { ProfileStore.getInstance().deleteProfile(privateProfile) } catch (_: Exception) { }
+        if (profilesSupported) deleteOldPrivateProfiles()
 
         if (Prefs.autoUpdate) ui.root.postDelayed({ if (!isFinishing) Updater.check(this, manual = false) }, 4000)
 
@@ -165,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         }
         // tab privat: profil terpisah (cookie, storage, cache sendiri) bila WebView mendukung
         if (incognito && profilesSupported) {
+            if (tabs.none { it.incognito }) privateProfile = newPrivateName()      // sesi privat baru
             try { WebViewCompat.setProfile(wv, privateProfile) } catch (_: Exception) { warnNoIsolation() }
         } else if (incognito) warnNoIsolation()
         wv.layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
@@ -270,9 +274,30 @@ class MainActivity : AppCompatActivity() {
     /** Hapus seluruh jejak tab privat setelah tab privat terakhir ditutup. */
     private fun wipePrivate() {
         if (!profilesSupported) return
-        ui.webContainer.post {
-            try { ProfileStore.getInstance().deleteProfile(privateProfile) } catch (_: Exception) { }
+        val name = privateProfile
+        // kosongkan isinya SEKARANG (cookie, localStorage, IndexedDB, dll.) …
+        try {
+            val prof = ProfileStore.getInstance().getProfile(name)
+            prof?.cookieManager?.removeAllCookies(null)
+            prof?.cookieManager?.flush()
+            prof?.webStorage?.deleteAllData()
+            prof?.geolocationPermissions?.clearAll()
+        } catch (_: Exception) { }
+        // … lalu hapus profilnya setelah WebView benar-benar dilepas (dicoba beberapa kali)
+        fun tryDelete(attempt: Int) {
+            val ok = try { ProfileStore.getInstance().deleteProfile(name) } catch (_: Exception) { false }
+            if (!ok && attempt < 5) ui.root.postDelayed({ tryDelete(attempt + 1) }, 1500L * (attempt + 1))
         }
+        ui.root.postDelayed({ tryDelete(0) }, 500)
+    }
+
+    /** Hapus semua profil privat sisa sesi sebelumnya (mis. aplikasi ditutup paksa). */
+    private fun deleteOldPrivateProfiles() {
+        try {
+            val store = ProfileStore.getInstance()
+            store.allProfileNames.filter { (it == "Privat" || it.startsWith("Privat-")) && it != privateProfile }
+                .forEach { n -> try { store.deleteProfile(n) } catch (_: Exception) { } }
+        } catch (_: Exception) { }
     }
 
     /** Tab privat diberi warna ungu gelap + ikon, supaya langsung terlihat bedanya. */

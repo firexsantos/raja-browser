@@ -5,6 +5,11 @@ Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR
 ## [Belum dirilis]
 
 ### Diperbaiki (Android)
+- **Riwayat pencarian Google muncul di tab privat.** Profil privat dihapus saat WebView-nya belum benar-benar
+  dilepas, sehingga penghapusan gagal diam-diam dan cookie/penyimpanan situs (termasuk riwayat pencarian Google)
+  terbawa ke sesi privat berikutnya. Kini setiap sesi privat memakai profil baru, isinya (cookie, localStorage,
+  IndexedDB, izin lokasi) dikosongkan begitu tab privat terakhir ditutup, lalu profilnya dihapus dengan percobaan ulang.
+  Sisa profil privat lama juga dibersihkan saat aplikasi dibuka.
 - **Tab privat tidak lagi menampilkan riwayat**: dari tab privat, menu hanya membuka "Bookmark" (riwayat tab biasa
   disembunyikan). Tab privat sendiri memang tidak pernah dicatat ke riwayat.
 - Keyboard (Gboard dll.) diminta tidak mengingat ketikan di bilah alamat tab privat.
