@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.12] - 2026-12-05
 
 ### Diubah (Android)
 - **Tampilan baru bergaya Firefox Android**: bilah alamat di bawah yang hanya menampilkan domain (alamat lengkap
