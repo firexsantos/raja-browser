@@ -18,7 +18,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -29,6 +28,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import org.json.JSONTokener
 import com.rajabrowser.app.databinding.ActivityMainBinding
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
 
@@ -36,8 +36,18 @@ class MainActivity : AppCompatActivity() {
     private val tabs = ArrayList<Tab>()
     private var current = -1
 
-    private val searchTpl = "https://www.google.com/search?q=%s"
-    private val home = "https://www.google.com"
+    private val searchTpl get() = Prefs.searchTemplate
+    private val home get() = HOME
+
+    companion object {
+        /** Beranda bawaan (assets/home/home.html), disajikan lewat WebViewAssetLoader. */
+        const val HOME = "https://appassets.androidplatform.net/assets/home/home.html"
+        fun isHome(url: String?) = url != null && url.startsWith(HOME)
+    }
+    private fun homeFor(incognito: Boolean) = if (incognito) "$HOME?private=1" else HOME
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+    }
 
     class Tab(val view: WebView, var incognito: Boolean, val container: String? = null) {
         var title: String = "Tab Baru"
@@ -45,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         var ytHandler: ScriptHandler? = null
         var pwPromptedUrl: String? = null
         @Volatile var ptrAtTop = true          // dilaporkan pull_refresh.js
+        var thumb: Bitmap? = null              // pratinjau untuk daftar tab
     }
 
     private val privateProfile = "Privat"
@@ -63,8 +74,7 @@ class MainActivity : AppCompatActivity() {
         SyncManager.init(applicationContext)
         WebView.setWebContentsDebuggingEnabled(Prefs.remoteDebug)
 
-        ui.btnBack.setOnClickListener { val w = web(); if (w != null && w.canGoBack()) w.goBack() }
-        ui.btnReload.setOnClickListener { web()?.let { if (it.progress < 100) it.stopLoading() else it.reload() } }
+        ui.btnReload.setOnClickListener { ui.urlBar.setText("") }      // tombol × saat mengetik
         ui.btnTabs.setOnClickListener { showTabs() }
         ui.btnMenu.setOnClickListener { showMenu() }
         ui.swipe.setOnRefreshListener { web()?.reload() }
@@ -75,8 +85,18 @@ class MainActivity : AppCompatActivity() {
         }
         ui.urlBar.setOnEditorActionListener { _, _, _ -> go(ui.urlBar.text.toString()); true }
         ui.urlBar.setOnFocusChangeListener { _, has ->
-            if (!has) web()?.url?.let { ui.urlBar.setText(it) }
+            val u = web()?.url
+            ui.urlBar.setText(if (has) (if (isHome(u) || u == null) "" else u) else displayUrl(u))
+            if (has) ui.urlBar.post { ui.urlBar.selectAll() } else hideKeyboard()
+            updateOmniboxIcons()
         }
+        ui.urlBar.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { updateOmniboxIcons() }
+        })
+        Updater.onStateChanged = { refreshBadge() }
+        refreshBadge()
 
         // sisa tab privat dari sesi sebelumnya (mis. aplikasi dimatikan paksa) dibuang
         if (profilesSupported) try { ProfileStore.getInstance().deleteProfile(privateProfile) } catch (_: Exception) { }
@@ -85,6 +105,43 @@ class MainActivity : AppCompatActivity() {
 
         val startUrl = intent?.dataString ?: home
         newTab(startUrl, false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let { newTab(it, false) }
+    }
+
+    override fun onDestroy() {
+        if (Updater.onStateChanged != null) Updater.onStateChanged = null
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- bilah alamat
+    /** Saat tidak diedit hanya domain yang ditampilkan (seperti Firefox); alamat lengkap muncul saat diketuk. */
+    private fun displayUrl(url: String?): String = when {
+        url == null || isHome(url) || url == "about:blank" -> ""
+        else -> Uri.parse(url).host?.removePrefix("www.") ?: url
+    }
+
+    private fun refreshUrlBar() {
+        if (!ui.urlBar.hasFocus()) ui.urlBar.setText(displayUrl(web()?.url))
+        updateOmniboxIcons()
+    }
+
+    private fun updateOmniboxIcons() {
+        val editing = ui.urlBar.hasFocus()
+        ui.btnReload.visibility = if (editing && ui.urlBar.text.isNotEmpty()) View.VISIBLE else View.GONE
+        val u = web()?.url
+        ui.lockIcon.setImageResource(when {
+            editing || u == null || isHome(u) -> R.drawable.ic_search
+            u.startsWith("https://") -> R.drawable.ic_lock
+            else -> R.drawable.ic_lock_open
+        })
+    }
+
+    private fun refreshBadge() {
+        ui.menuBadge.visibility = if (Updater.availableVersion(this) != null) View.VISIBLE else View.GONE
     }
 
     private fun web(): WebView? = if (current in tabs.indices) tabs[current].view else null
@@ -165,6 +222,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchTo(i: Int) {
         if (i !in tabs.indices) return
+        tabs.getOrNull(current)?.let { capture(it) }
         ui.webContainer.removeAllViews()
         current = i
         ui.webContainer.addView(tabs[i].view)
@@ -172,7 +230,7 @@ class MainActivity : AppCompatActivity() {
         applyTabStyle(tabs[i])
         ui.swipe.isEnabled = Prefs.pullToRefresh
         val w = tabs[i].view
-        ui.urlBar.setText(w.url ?: "")
+        ui.urlBar.clearFocus(); refreshUrlBar()
         ui.progress.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
     }
 
@@ -181,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         val t = tabs.removeAt(i)
         t.view.loadUrl("about:blank"); t.view.removeAllViews(); t.view.destroy()
         if (t.incognito && tabs.none { it.incognito }) wipePrivate()
-        if (tabs.isEmpty()) { newTab(home, false); return }
+        if (tabs.isEmpty()) { newTab(homeFor(false), false); return }
         switchTo(if (current >= tabs.size) tabs.size - 1 else current.coerceAtMost(tabs.size - 1))
     }
 
@@ -205,10 +263,10 @@ class MainActivity : AppCompatActivity() {
         (ui.omnibox.background.mutate() as android.graphics.drawable.GradientDrawable)
             .setColor(c(if (p) R.color.private_field else R.color.field))
         ui.urlBar.setTextColor(text); ui.urlBar.setHintTextColor(muted)
-        ui.urlBar.setHint(if (p) R.string.url_hint_private else R.string.url_hint)
+        ui.urlBar.hint = if (p) "Tab privat · cari di ${Prefs.searchEngine}" else "Cari di ${Prefs.searchEngine} atau ketik alamat"
         ui.privateIcon.visibility = if (p) View.VISIBLE else View.GONE
         val tint = android.content.res.ColorStateList.valueOf(text)
-        ui.btnBack.imageTintList = tint; ui.btnMenu.imageTintList = tint
+        ui.btnMenu.imageTintList = tint
         ui.lockIcon.imageTintList = android.content.res.ColorStateList.valueOf(muted)
         ui.btnReload.imageTintList = android.content.res.ColorStateList.valueOf(muted)
         ui.tabCount.setTextColor(text)
@@ -224,15 +282,209 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTabCount() { ui.tabCount.text = tabs.size.toString() }
 
+    /** Pratinjau kecil tab untuk daftar tab. */
+    private fun capture(t: Tab) {
+        val w = t.view
+        if (w.width <= 0 || w.height <= 0 || w.parent == null) return
+        try {
+            val scale = 0.35f
+            val h = minOf(w.height, (w.width * 0.9f).toInt())
+            val bmp = Bitmap.createBitmap((w.width * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+            val cv = android.graphics.Canvas(bmp); cv.scale(scale, scale); w.draw(cv)
+            t.thumb = bmp
+        } catch (_: Throwable) { }
+    }
+
+    // ---------------------------------------------------------------- lembar bawah (bottom sheet)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun col(id: Int) = androidx.core.content.ContextCompat.getColor(this, id)
+
+    private class Pal(val sheet: Int, val card: Int, val text: Int, val muted: Int, val line: Int, val accent: Int, val dark: Boolean)
+    private fun palette(p: Boolean) =
+        if (p) Pal(col(R.color.private_sheet), col(R.color.private_card), col(R.color.private_text), col(R.color.private_muted),
+                   col(R.color.private_field), 0xFFC9B8FF.toInt(), true)
+        else Pal(col(R.color.sheet), col(R.color.card), col(R.color.text), col(R.color.muted), col(R.color.divider), col(R.color.accent), isDark())
+
+    private fun rounded(color: Int, r: Float, top: Boolean = false) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color)
+        if (top) cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) else cornerRadius = r
+    }
+
+    private fun sheet(pal: Pal, build: (android.widget.LinearLayout, com.google.android.material.bottomsheet.BottomSheetDialog) -> Unit) {
+        val d = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = rounded(pal.sheet, dp(18).toFloat(), top = true)
+            setPadding(0, 0, 0, dp(12))
+        }
+        root.addView(View(this).apply { background = rounded(pal.muted, dp(2).toFloat()); alpha = 0.45f },
+            android.widget.LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL; topMargin = dp(10); bottomMargin = dp(8) })
+        build(root, d)
+        d.setContentView(root)
+        d.setOnShowListener {
+            d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            d.window?.let { w ->
+                @Suppress("DEPRECATION") run { w.navigationBarColor = pal.sheet }
+                androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = !pal.dark
+            }
+        }
+        d.behavior.skipCollapsed = true
+        d.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        d.show()
+    }
+
+    private fun tint(v: android.widget.ImageView, c: Int) { v.imageTintList = android.content.res.ColorStateList.valueOf(c) }
+
+    // ---------------------------------------------------------------- daftar tab
     private fun showTabs() {
-        val names = tabs.mapIndexed { _, t ->
-            (if (t.incognito) "🕶 " else "") + (t.container?.let { "[$it] " } ?: "") + t.title.ifBlank { "Tab" } }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Tab (${tabs.size})")
-            .setItems(names) { _, i -> switchTo(i) }
-            .setPositiveButton("Tab baru") { _, _ -> newTab(home, false) }
-            .setNeutralButton("Tutup tab ini") { _, _ -> closeTab(current) }
-            .show()
+        tabs.getOrNull(current)?.let { capture(it) }
+        showTabTray(tabs.getOrNull(current)?.incognito == true)
+    }
+
+    private fun showTabTray(privateMode: Boolean) {
+        val pal = palette(privateMode)
+        sheet(pal) { root, d ->
+            // ---- kepala: segmen Tab | Privat, tombol tambah
+            val head = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(4), dp(8), dp(8))
+            }
+            val seg = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                background = rounded(pal.card, dp(20).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+            fun segBtn(label: String, icon: Int, active: Boolean, onClick: () -> Unit) {
+                val b = android.widget.TextView(this).apply {
+                    text = label; textSize = 14f; gravity = android.view.Gravity.CENTER
+                    setPadding(dp(14), dp(7), dp(16), dp(7)); compoundDrawablePadding = dp(6)
+                    val dr = androidx.core.content.ContextCompat.getDrawable(context, icon)!!.mutate()
+                    dr.setBounds(0, 0, dp(18), dp(18))
+                    val fg = if (active) (if (privateMode) 0xFF1A0B3D.toInt() else android.graphics.Color.WHITE) else pal.text
+                    dr.setTint(fg); setCompoundDrawables(dr, null, null, null); setTextColor(fg)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    if (active) background = rounded(pal.accent, dp(17).toFloat())
+                    setOnClickListener { onClick() }
+                }
+                seg.addView(b)
+            }
+            val nNormal = tabs.count { !it.incognito }; val nPriv = tabs.count { it.incognito }
+            segBtn("Tab $nNormal", R.drawable.ic_tab, !privateMode) { if (privateMode) { d.dismiss(); showTabTray(false) } }
+            segBtn("Privat $nPriv", R.drawable.ic_incognito, privateMode) { if (!privateMode) { d.dismiss(); showTabTray(true) } }
+            head.addView(seg)
+            head.addView(View(this), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+            val closeAll = android.widget.TextView(this).apply {
+                text = "Tutup semua"; textSize = 14f; setTextColor(pal.muted); setPadding(dp(10), dp(10), dp(10), dp(10))
+                setOnClickListener {
+                    val idx = tabs.indices.filter { tabs[it].incognito == privateMode }.reversed()
+                    if (idx.isEmpty()) return@setOnClickListener
+                    d.dismiss(); idx.forEach { closeTabQuiet(it) }; afterClose()
+                }
+            }
+            head.addView(closeAll)
+            root.addView(head)
+
+            // ---- isi: kisi 2 kolom
+            val list = tabs.withIndex().filter { it.value.incognito == privateMode }
+            val grid = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), dp(8)) }
+            if (list.isEmpty()) {
+                grid.addView(android.widget.LinearLayout(this).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(24), dp(36), dp(24), dp(36))
+                    addView(android.widget.ImageView(context).apply { setImageResource(if (privateMode) R.drawable.ic_incognito else R.drawable.ic_home); tint(this, pal.muted) },
+                        android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
+                    addView(android.widget.TextView(context).apply {
+                        text = if (privateMode) "Belum ada tab privat" else "Belum ada tab"; textSize = 17f; setTextColor(pal.text)
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, dp(12), 0, dp(4)); gravity = android.view.Gravity.CENTER
+                    })
+                    addView(android.widget.TextView(context).apply {
+                        text = if (privateMode) "Riwayat, cookie, dan data situs dari tab privat dihapus otomatis saat tab privat terakhir ditutup."
+                               else "Ketuk + untuk membuka tab baru."
+                        textSize = 13f; setTextColor(pal.muted); gravity = android.view.Gravity.CENTER
+                    })
+                })
+            }
+            var row: android.widget.LinearLayout? = null
+            list.forEachIndexed { n, (i, t) ->
+                if (n % 2 == 0) {
+                    row = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+                    grid.addView(row)
+                }
+                row!!.addView(tabCard(t, i == current, pal, d), android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            }
+            if (list.size % 2 == 1) row!!.addView(View(this), android.widget.LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            root.addView(androidx.core.widget.NestedScrollView(this).apply { addView(grid) },
+                android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+
+            // ---- tombol tab baru (lebar penuh, seperti FAB Firefox)
+            root.addView(com.google.android.material.button.MaterialButton(this).apply {
+                text = if (privateMode) "Tab privat baru" else "Tab baru"
+                setIconResource(R.drawable.ic_add); iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+                backgroundTintList = android.content.res.ColorStateList.valueOf(pal.accent)
+                val fg = if (privateMode) 0xFF1A0B3D.toInt() else android.graphics.Color.WHITE
+                setTextColor(fg); iconTint = android.content.res.ColorStateList.valueOf(fg)
+                cornerRadius = dp(24); insetTop = 0; insetBottom = 0
+                setOnClickListener { d.dismiss(); newTab(homeFor(privateMode), privateMode) }
+            }, android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) })
+        }
+    }
+
+    private fun tabCard(t: Tab, active: Boolean, pal: Pal, d: android.app.Dialog): View {
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = rounded(pal.card, dp(14).toFloat()).apply { if (active) setStroke(dp(2), pal.accent) }
+            setPadding(dp(2), dp(2), dp(2), dp(2)); clipToOutline = true
+            setOnClickListener { d.dismiss(); tabs.indexOf(t).takeIf { it >= 0 }?.let { switchTo(it) } }
+        }
+        val top = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+        }
+        val u = t.view.url
+        top.addView(android.widget.TextView(this).apply {
+            text = (t.container?.let { "[$it] " } ?: "") + when { isHome(u) -> "Beranda"; else -> t.title.ifBlank { displayUrl(u).ifBlank { "Tab Baru" } } }
+            textSize = 13f; setTextColor(pal.text); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close); tint(this, pal.muted)
+            background = null; contentDescription = "Tutup tab"
+            setOnClickListener {
+                val i = tabs.indexOf(t); if (i < 0) return@setOnClickListener
+                val wasPrivate = t.incognito
+                d.dismiss(); closeTabQuiet(i); afterClose()
+                if (tabs.any { it.incognito == wasPrivate }) showTabTray(wasPrivate)
+            }
+        }, android.widget.LinearLayout.LayoutParams(dp(36), dp(36)))
+        card.addView(top)
+        val img = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = rounded(if (pal.dark) 0xFF1C1B22.toInt() else android.graphics.Color.WHITE, dp(12).toFloat()); clipToOutline = true
+            t.thumb?.let { setImageBitmap(it) } ?: run {
+                setImageResource(if (t.incognito) R.drawable.ic_incognito else R.drawable.ic_home)
+                scaleType = android.widget.ImageView.ScaleType.CENTER; tint(this, pal.muted)
+            }
+        }
+        card.addView(img, android.widget.LinearLayout.LayoutParams(-1, dp(150)))
+        return card
+    }
+
+    /** Tutup tab tanpa langsung berpindah (dipakai daftar tab). */
+    private fun closeTabQuiet(i: Int) {
+        if (i !in tabs.indices) return
+        val t = tabs.removeAt(i)
+        if (i < current) current-- else if (i == current) current = -1
+        ui.webContainer.removeView(t.view)
+        t.view.loadUrl("about:blank"); t.view.removeAllViews(); t.view.destroy()
+        if (t.incognito && tabs.none { it.incognito }) wipePrivate()
+    }
+
+    private fun afterClose() {
+        if (tabs.isEmpty()) { current = -1; newTab(homeFor(false), false); return }
+        if (current !in tabs.indices) {
+            current = -1
+            ui.webContainer.removeAllViews()
+            switchTo(tabs.size - 1)
+        } else updateTabCount()
     }
 
     // ---------------------------------------------------------------- navigasi
@@ -241,6 +493,7 @@ class MainActivity : AppCompatActivity() {
         if (q.isEmpty()) return
         val url = when {
             q.startsWith("http://") || q.startsWith("https://") || q.startsWith("about:") -> q
+            q.equals("beranda", true) || q.equals("home", true) -> homeFor(tabs.getOrNull(current)?.incognito == true)
             !q.contains(" ") && q.contains(".") && !q.contains("..") ->
                 if (Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?(/.*)?$").matches(q)) "https://$q"
                 else String.format(searchTpl, Uri.encode(q))
@@ -287,76 +540,112 @@ class MainActivity : AppCompatActivity() {
         else super.onBackPressed()
     }
 
-    // ---------------------------------------------------------------- menu
+    // ---------------------------------------------------------------- menu (lembar bawah ala Firefox)
     private fun showMenu() {
-        val pm = PopupMenu(this, ui.btnMenu)
-        val m = pm.menu
-        val cur = web()?.url
-        val marked = cur != null && Store.isBookmarked(cur)
-        m.add(0, 10, 0, if (marked) "★ Hapus bookmark" else "☆ Bookmark halaman ini")
-        m.add(0, 11, 0, "Bookmark & Riwayat")
-        m.add(0, 12, 0, "📖 Mode baca")
-        m.add(0, 13, 0, "⏩ Kecepatan video")
-        m.add(0, 17, 0, "📸 Screenshot")
-        m.add(0, 18, 0, "✨ Panel AI")
-        m.add(0, 19, 0, "✨ Kirim halaman ke AI")
-        m.add(0, 1, 0, "Tab baru")
-        m.add(0, 2, 0, "Tab privat")
-        m.add(0, 21, 0, "🗂 Tab baru di container…")
-        m.add(0, 3, 0, "Bagikan")
-        m.add(0, 4, 0, "Cari di halaman")
-        m.add(0, 22, 0, "</> Sumber halaman")
-        val desktop = m.add(0, 5, 0, "Situs versi desktop"); desktop.isCheckable = true
-        desktop.isChecked = web()?.settings?.userAgentString?.contains("Mobile") == false
-        val ad = m.add(0, 6, 0, "Pemblokir iklan (${AdBlocker.count()} domain)"); ad.isCheckable = true
-        ad.isChecked = AdBlocker.enabled
-        m.add(0, 7, 0, "Buka di Chrome")
-        m.add(0, 20, 0, "☁ Sinkronisasi")
-        m.add(0, 15, 0, "🔑 Password tersimpan")
-        if (Vault.forHost(web()?.url?.let { Uri.parse(it).host }).isNotEmpty()) m.add(0, 16, 0, "🔑 Isi password di halaman ini")
-        m.add(0, 14, 0, "⚙ Pengaturan")
-        pm.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                10 -> web()?.url?.let { u ->
-                    val added = Store.toggleBookmark(u, web()?.title ?: "")
-                    toast(if (added) "★ Ditambahkan ke bookmark" else "Bookmark dihapus")
-                    updateBookmarkIcon(u)
-                }
-                11 -> openLibrary()
-                12 -> web()?.let { readerMode(it) }
-                13 -> web()?.let { speedDialog(it) }
-                17 -> web()?.let { screenshot(it) }
-                18 -> startActivity(Intent(this, AiActivity::class.java))
-                19 -> web()?.let { sendToAi(it) }
-                15 -> startActivity(Intent(this, PasswordsActivity::class.java))
-                20 -> startActivity(Intent(this, SyncActivity::class.java))
-                16 -> tabs.getOrNull(current)?.let { t ->
-                    val h = t.view.url?.let { Uri.parse(it) }
-                    if (h != null) offerAccounts(t, h.host ?: "", false, manual = true)
-                }
-                14 -> settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
-                1 -> newTab(home, false)
-                2 -> newTab(home, true)
-                21 -> containerDialog()
-                22 -> web()?.let { viewSource(it) }
-                3 -> web()?.url?.let {
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, it)
-                    }, "Bagikan"))
-                }
-                4 -> web()?.let { showFind(it) }
-                5 -> toggleDesktop()
-                6 -> { AdBlocker.enabled = !AdBlocker.enabled; Prefs.adblock = AdBlocker.enabled; web()?.reload()
-                       toast(if (AdBlocker.enabled) "Pemblokir aktif" else "Pemblokir mati") }
-                7 -> web()?.url?.let {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage("com.android.chrome")) }
-                    catch (e: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
-                }
+        val t = tabs.getOrNull(current)
+        val w = t?.view
+        val url = w?.url?.takeIf { !isHome(it) }
+        val pal = palette(t?.incognito == true)
+        sheet(pal) { root, d ->
+            fun act(f: () -> Unit) { d.dismiss(); f() }
+            // ---- baris ikon atas: kembali, maju, bagikan, bookmark, muat ulang
+            val bar = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), dp(6)) }
+            fun icon(res: Int, desc: String, enabled: Boolean = true, color: Int = pal.text, onClick: () -> Unit) {
+                bar.addView(android.widget.ImageButton(this).apply {
+                    setImageResource(res); tint(this, color); contentDescription = desc
+                    background = android.util.TypedValue().let { tv ->
+                        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+                        androidx.core.content.ContextCompat.getDrawable(context, tv.resourceId) }
+                    isEnabled = enabled; alpha = if (enabled) 1f else 0.35f
+                    setOnClickListener { onClick() }
+                }, android.widget.LinearLayout.LayoutParams(0, dp(52), 1f))
             }
-            true
+            icon(R.drawable.ic_back, "Kembali", w?.canGoBack() == true) { act { w?.goBack() } }
+            icon(R.drawable.ic_forward, "Maju", w?.canGoForward() == true) { act { w?.goForward() } }
+            icon(R.drawable.ic_share, "Bagikan", url != null) { act { url?.let { share(it) } } }
+            val marked = url != null && Store.isBookmarked(url)
+            icon(if (marked) R.drawable.ic_star else R.drawable.ic_star_border, if (marked) "Hapus bookmark" else "Bookmark",
+                url != null, if (marked) col(R.color.gold) else pal.text) {
+                act { url?.let { u -> val added = Store.toggleBookmark(u, w.title ?: ""); toast(if (added) "★ Ditambahkan ke bookmark" else "Bookmark dihapus") } }
+            }
+            val loading = w != null && w.progress < 100
+            icon(if (loading) R.drawable.ic_close else R.drawable.ic_reload, if (loading) "Berhenti" else "Muat ulang") {
+                act { if (loading) w?.stopLoading() else w?.reload() }
+            }
+            root.addView(bar)
+            root.addView(View(this).apply { setBackgroundColor(pal.line) }, android.widget.LinearLayout.LayoutParams(-1, dp(1)))
+
+            val items = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+            fun row(res: Int, label: String, sub: String? = null, checked: Boolean? = null, highlight: Boolean = false, onClick: () -> Unit) {
+                val r = android.widget.LinearLayout(this).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dp(20), dp(if (sub != null) 9 else 13), dp(16), dp(if (sub != null) 9 else 13))
+                    if (highlight) background = rounded(if (t?.incognito == true) 0x33E6C46E else 0x22E6C46E, dp(14).toFloat())
+                    else background = android.util.TypedValue().let { tv ->
+                        theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                        androidx.core.content.ContextCompat.getDrawable(context, tv.resourceId) }
+                }
+                r.addView(android.widget.ImageView(this).apply { setImageResource(res); tint(this, if (highlight) col(R.color.gold) else pal.text) },
+                    android.widget.LinearLayout.LayoutParams(dp(22), dp(22)))
+                val texts = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(20), 0, 0, 0) }
+                texts.addView(android.widget.TextView(this).apply {
+                    text = label; textSize = 15.5f; setTextColor(pal.text); if (highlight) typeface = android.graphics.Typeface.DEFAULT_BOLD })
+                sub?.let { texts.addView(android.widget.TextView(this).apply { text = it; textSize = 12.5f; setTextColor(pal.muted) }) }
+                r.addView(texts, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                if (checked != null) {
+                    val sw = androidx.appcompat.widget.SwitchCompat(this).apply { isChecked = checked; isClickable = false; isFocusable = false }
+                    r.addView(sw)
+                }
+                r.setOnClickListener { onClick() }
+                items.addView(r, android.widget.LinearLayout.LayoutParams(-1, -2).apply { if (highlight) setMargins(dp(10), dp(2), dp(10), dp(6)) })
+            }
+            fun divider() = items.addView(View(this).apply { setBackgroundColor(pal.line) },
+                android.widget.LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(dp(62), dp(4), 0, dp(4)) })
+
+            val upd = Updater.availableVersion(this)
+            if (upd != null) row(R.drawable.ic_update, "Update ke v$upd", "Versi Anda ${BuildConfig.VERSION_NAME} · ketuk untuk memasang", highlight = true) {
+                act { Updater.check(this, manual = true) } }
+
+            row(R.drawable.ic_add, "Tab baru") { act { newTab(homeFor(false), false) } }
+            row(R.drawable.ic_incognito, "Tab privat baru") { act { newTab(homeFor(true), true) } }
+            row(R.drawable.ic_folder, "Tab baru di container…") { act { containerDialog() } }
+            divider()
+            row(R.drawable.ic_history, "Bookmark & riwayat") { act { openLibrary() } }
+            row(R.drawable.ic_key, "Password tersimpan") { act { startActivity(Intent(this, PasswordsActivity::class.java)) } }
+            if (t != null && url != null && Vault.forHost(Uri.parse(url).host).isNotEmpty())
+                row(R.drawable.ic_key, "Isi password di halaman ini") { act { offerAccounts(t, Uri.parse(url).host ?: "", false, manual = true) } }
+            row(R.drawable.ic_download, "Unduhan") { act {
+                try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } catch (_: Exception) { toast("Aplikasi unduhan tidak ditemukan") } } }
+            row(R.drawable.ic_sync, "Sinkronisasi", SyncManager.account()?.username?.let { "Masuk sebagai $it" } ?: "Sinkronkan dengan komputer") {
+                act { startActivity(Intent(this, SyncActivity::class.java)) } }
+            divider()
+            if (w != null) {
+                row(R.drawable.ic_search, "Cari di halaman") { act { showFind(w) } }
+                row(R.drawable.ic_desktop, "Situs versi desktop", checked = !w.settings.userAgentString.contains("Mobile")) { act { toggleDesktop() } }
+                row(R.drawable.ic_book, "Mode baca") { act { readerMode(w) } }
+                row(R.drawable.ic_speed, "Kecepatan video") { act { speedDialog(w) } }
+                row(R.drawable.ic_camera, "Screenshot & coret") { act { screenshot(w) } }
+                row(R.drawable.ic_sparkle, "Panel AI") { act { startActivity(Intent(this, AiActivity::class.java)) } }
+                if (url != null) row(R.drawable.ic_sparkle, "Ringkas halaman dengan AI") { act { sendToAi(w) } }
+                if (url != null) row(R.drawable.ic_code, "Sumber halaman") { act { viewSource(w) } }
+                if (url != null) row(R.drawable.ic_share, "Buka di aplikasi lain") { act {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.android.chrome")) }
+                    catch (_: Exception) { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Buka dengan")) } } }
+                divider()
+            }
+            row(R.drawable.ic_shield, "Pemblokir iklan & pelacak", "${AdBlocker.count()} domain diblokir", checked = AdBlocker.enabled) { act {
+                AdBlocker.enabled = !AdBlocker.enabled; Prefs.adblock = AdBlocker.enabled; w?.reload()
+                toast(if (AdBlocker.enabled) "Pemblokir aktif" else "Pemblokir mati") } }
+            row(R.drawable.ic_home, "Beranda") { act { go(homeFor(t?.incognito == true)) } }
+            row(R.drawable.ic_settings, "Pengaturan") { act { settingsLauncher.launch(Intent(this, SettingsActivity::class.java)) } }
+            if (upd == null) row(R.drawable.ic_update, "Periksa update", "Raja Browser ${BuildConfig.VERSION_NAME}") { act { Updater.check(this, manual = true) } }
+
+            root.addView(androidx.core.widget.NestedScrollView(this).apply { addView(items) })
         }
-        pm.show()
     }
+
+    private fun share(u: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, u) }, "Bagikan"))
 
     private fun toggleDesktop() {
         val w = web() ?: return
@@ -457,7 +746,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Tab baru di container")
             .setItems((list.map { "🗂 $it" } + "➕ Tambah container" + "✕ Hapus container").toTypedArray()) { _, i ->
                 when (i) {
-                    in list.indices -> newTab(home, false, list[i])
+                    in list.indices -> newTab(homeFor(false), false, list[i])
                     list.size -> {
                         val input = android.widget.EditText(this).apply { hint = "Nama container" }
                         AlertDialog.Builder(this).setTitle("Container baru").setView(input)
@@ -586,6 +875,21 @@ class MainActivity : AppCompatActivity() {
         libraryLauncher.launch(Intent(this, LibraryActivity::class.java))
     }
 
+    /** Isi beranda: mesin pencari, mode privat, dan pintasan situs yang sering dibuka. */
+    private fun fillHome(tab: Tab) {
+        val score = LinkedHashMap<String, Int>()
+        fun host(u: String) = try { Uri.parse(u).host?.removePrefix("www.") } catch (_: Exception) { null }
+        Store.bookmarks.forEach { b -> host(b.url)?.let { score[it] = (score[it] ?: 0) + 3 } }
+        Store.history.take(800).forEach { e -> host(e.url)?.let { score[it] = (score[it] ?: 0) + 1 } }
+        val tiles = org.json.JSONArray()
+        val top = score.entries.filter { it.key.isNotBlank() && !it.key.startsWith("appassets.") }
+            .sortedByDescending { it.value }.map { it.key }.ifEmpty { listOf("google.com", "youtube.com", "id.wikipedia.org", "github.com") }
+        top.take(8).forEach { h -> tiles.put(JSONObject().put("url", "https://$h/").put("title", h.substringBeforeLast('.').substringAfterLast('.').replaceFirstChar { it.uppercase() })) }
+        val data = JSONObject().put("private", tab.incognito).put("engine", searchTpl.substringBefore("%s"))
+            .put("placeholder", "Cari di ${Prefs.searchEngine} atau ketik alamat").put("tiles", if (tab.incognito) org.json.JSONArray() else tiles)
+        tab.view.evaluateJavascript("window.rajaHome && window.rajaHome($data)", null)
+    }
+
     private fun updateBookmarkIcon(url: String?) {
         // ikon gembok tetap; status bookmark ditampilkan di menu (hemat ruang toolbar)
     }
@@ -594,6 +898,7 @@ class MainActivity : AppCompatActivity() {
     inner class RajaWebClient(val tab: Tab) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
             val reqHost = req.url.host
+            if (reqHost == "appassets.androidplatform.net") return assetLoader.shouldInterceptRequest(req.url)
             return AdBlocker.intercept(tab.pageHost, reqHost)
         }
 
@@ -607,24 +912,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            tab.pageHost = url?.let { Uri.parse(it).host }
+            tab.pageHost = url?.takeIf { !isHome(it) }?.let { Uri.parse(it).host }
             tab.ptrAtTop = true
-            Addons.injectOnLoad(view, true)
-            if (tab === tabs.getOrNull(current)) {
-                if (ui.urlBar.hasFocus().not()) ui.urlBar.setText(url ?: "")
-                ui.lockIcon.setImageResource(
-                    if (url?.startsWith("https://") == true) R.drawable.ic_lock else R.drawable.ic_lock_open)
-            }
+            if (!isHome(url)) Addons.injectOnLoad(view, true)
+            if (tab === tabs.getOrNull(current)) refreshUrlBar()
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (!tab.incognito && url != null) Store.addHistory(url, view.title ?: "")
-            Addons.injectOnLoad(view, false)
-            view.evaluateJavascript(Addons.script("passwords"), null)
+            if (isHome(url)) fillHome(tab)
+            else {
+                if (!tab.incognito && url != null) Store.addHistory(url, view.title ?: "")
+                Addons.injectOnLoad(view, false)
+                view.evaluateJavascript(Addons.script("passwords"), null)
+            }
             view.evaluateJavascript(Addons.script("pull_refresh"), null)   // cadangan bila document-start tidak didukung
             if (tab === tabs.getOrNull(current)) {
                 ui.swipe.isRefreshing = false; ui.progress.visibility = View.GONE
-                updateBookmarkIcon(url)
+                refreshUrlBar()
             }
         }
     }

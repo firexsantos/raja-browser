@@ -23,6 +23,19 @@ object Prefs {
     var autoUpdate: Boolean get() = get("auto_update"); set(v) = set("auto_update", v)
     var remoteDebug: Boolean get() = sp.getBoolean("remote_debug", false); set(v) = set("remote_debug", v)
 
+    /** Mesin pencari (bawaan Google). */
+    val engines = linkedMapOf(
+        "Google" to "https://www.google.com/search?q=%s",
+        "Bing" to "https://www.bing.com/search?q=%s",
+        "DuckDuckGo" to "https://duckduckgo.com/?q=%s",
+        "Brave" to "https://search.brave.com/search?q=%s",
+        "Ecosia" to "https://www.ecosia.org/search?q=%s",
+    )
+    var searchEngine: String
+        get() = sp.getString("search_engine", "Google").takeIf { it in engines } ?: "Google"
+        set(v) = sp.edit().putString("search_engine", v).apply()
+    val searchTemplate: String get() = engines[searchEngine]!!
+
     /** Container (profil terpisah dengan cookie sendiri), mirip versi desktop. */
     var containers: List<String>
         get() = try {

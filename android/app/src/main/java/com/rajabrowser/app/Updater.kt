@@ -32,6 +32,13 @@ object Updater {
     class Release(val version: String, val apkName: String, val apkUrl: String, val sumsUrl: String?, val notes: String)
 
     private var pendingApk: File? = null
+
+    /** Versi terbaru yang diketahui (untuk titik di tombol menu & item "Update ke vX"). */
+    fun availableVersion(c: Context): String? =
+        prefs(c).getString("latest", null)?.takeIf { !BuildConfig.DEBUG && isNewer(it, BuildConfig.VERSION_NAME) }
+
+    /** Dipanggil setelah pemeriksaan selesai agar UI bisa memperbarui tanda update. */
+    var onStateChanged: (() -> Unit)? = null
     private var busy = false
 
     private fun prefs(c: Context) = c.getSharedPreferences("raja_update", Context.MODE_PRIVATE)
@@ -88,6 +95,7 @@ object Updater {
                 busy = false
                 if (act.isFinishing) return@runOnUiThread
                 p.edit().putLong("last_check", now).apply()
+                if (rel != null) { p.edit().putString("latest", rel.version).apply(); onStateChanged?.invoke() }
                 when {
                     rel == null -> if (manual) toast(act, "Tidak bisa memeriksa update (cek koneksi)")
                     !isNewer(rel.version, BuildConfig.VERSION_NAME) -> if (manual) toast(act, "Raja Browser sudah versi terbaru (${BuildConfig.VERSION_NAME})")

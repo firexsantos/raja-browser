@@ -76,6 +76,20 @@ class SettingsActivity : AppCompatActivity() {
         toggle("SponsorBlock", "Lewati sponsor, intro, ajakan subscribe di YouTube", { Prefs.sponsorBlock }, { Prefs.sponsorBlock = it })
         toggle("Pengatur kecepatan video", "Ingat kecepatan per situs (atur lewat menu)", { Prefs.videoSpeed }, { Prefs.videoSpeed = it })
 
+        header("PENCARIAN")
+        val engineRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        engineRow.addView(TextView(this).apply { text = "Mesin pencari"; textSize = 16f; setTextColor(ContextCompat.getColor(context, R.color.text)) })
+        val engineSub = TextView(this).apply { text = Prefs.searchEngine; textSize = 13f; setTextColor(ContextCompat.getColor(context, R.color.muted)) }
+        engineRow.addView(engineSub)
+        engineRow.setOnClickListener {
+            val names = Prefs.engines.keys.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Mesin pencari")
+                .setSingleChoiceItems(names, names.indexOf(Prefs.searchEngine)) { d, i ->
+                    Prefs.searchEngine = names[i]; engineSub.text = names[i]; d.dismiss()
+                }.setNegativeButton("Batal", null).show()
+        }
+        list.addView(engineRow)
+
         header("TAMPILAN")
         toggle("Tarik untuk muat ulang", "Tarik halaman ke bawah saat sudah di paling atas untuk memuat ulang",
             { Prefs.pullToRefresh }, { Prefs.pullToRefresh = it })

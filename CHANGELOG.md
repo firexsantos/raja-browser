@@ -2,6 +2,18 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah (Android)
+- **Tampilan baru bergaya Firefox Android**: bilah alamat di bawah yang hanya menampilkan domain (alamat lengkap
+  muncul saat diketuk, dengan tombol ×), menu berupa lembar bawah dengan baris ikon Kembali · Maju · Bagikan ·
+  Bookmark · Muat ulang dan daftar menu berikon, serta daftar tab berupa kisi pratinjau dengan segmen Tab | Privat.
+- **Beranda baru** dengan logo Raja, kotak pencarian, dan pintasan situs yang sering dibuka.
+- **Mode privat jauh lebih jelas**: bilah, menu, daftar tab, dan beranda berwarna ungu tua dengan ikon privat.
+- **Tombol update terlihat**: titik emas di tombol menu dan item "Update ke vX" saat ada versi baru; item
+  "Periksa update" selalu ada di menu.
+- Pilihan mesin pencari di Pengaturan → Pencarian (bawaan **Google**; juga Bing, DuckDuckGo, Brave, Ecosia).
+
 ## [0.9.11] - 2026-12-05
 
 ### Diperbaiki (Android)

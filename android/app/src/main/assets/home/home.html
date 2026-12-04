@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Beranda</title>
+<style>
+:root{--bg:#F9F9FB;--fg:#15141A;--muted:#5B5B66;--field:#FFFFFF;--line:#E0E0E6;--tile:#FFFFFF;--accent:#7C5CFF}
+@media (prefers-color-scheme:dark){:root{--bg:#1C1B22;--fg:#FBFBFE;--muted:#A9A9B5;--field:#2B2A33;--line:#3A3944;--tile:#2B2A33;--accent:#A08CFF}}
+body.private{--bg:#1A0B3D;--fg:#FFFFFF;--muted:#CFC3FF;--field:#35246B;--line:#45337F;--tile:#2A1A5E;--accent:#C9B8FF;
+  background:radial-gradient(120% 80% at 50% 0%,#4A2596 0%,#2A1556 45%,#160833 100%) fixed}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:56px 20px 40px}
+.brand{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:28px}
+.brand img{width:52px;height:52px;border-radius:14px;box-shadow:0 6px 20px rgba(60,30,140,.25)}
+.brand h1{margin:0;font:700 26px/1 system-ui,sans-serif;letter-spacing:-.3px}
+.brand h1 span{color:#E6C46E}
+form{display:flex;align-items:center;gap:10px;background:var(--field);border:1px solid var(--line);
+  border-radius:14px;padding:0 14px;height:52px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+form svg{flex:none;opacity:.6}
+input{flex:1;border:0;outline:0;background:transparent;color:var(--fg);font-size:16px;height:100%}
+input::placeholder{color:var(--muted)}
+h2{font:600 13px/1 system-ui,sans-serif;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;margin:34px 4px 14px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:var(--fg);min-width:0}
+.av{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  font:700 22px/1 system-ui,sans-serif;color:#fff;background:var(--tile);border:1px solid var(--line)}
+.tile span{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{grid-column:1/-1;color:var(--muted);font-size:14px;padding:4px}
+.priv{display:none;text-align:center;margin-top:30px}
+.priv .mask{width:64px;height:64px;margin:0 auto 14px;opacity:.95}
+.priv h3{margin:0 0 8px;font:700 19px/1.3 system-ui,sans-serif}
+.priv p{margin:0 auto;max-width:420px;color:var(--muted);font-size:14px}
+body.private .priv{display:block}
+body.private .short{display:none}
+</style></head>
+<body>
+<main>
+  <div class="brand"><img src="raja.svg" alt=""><h1>Raja <span>Browser</span></h1></div>
+  <form id="f" autocomplete="off">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+    <input id="q" type="search" enterkeyhint="go" placeholder="Cari di Google atau ketik alamat">
+  </form>
+  <section class="short">
+    <h2>Pintasan</h2>
+    <div class="tiles" id="tiles"><div class="empty">Situs yang sering Anda buka akan muncul di sini.</div></div>
+  </section>
+  <section class="priv">
+    <svg class="mask" viewBox="0 0 24 24" fill="#fff"><path d="M17.06,13C15.2,13 13.64,14.33 13.24,16.1C12.29,15.69 11.42,15.8 10.76,16.09C10.35,14.31 8.79,13 6.94,13C4.77,13 3,14.79 3,17C3,19.21 4.77,21 6.94,21C9,21 10.68,19.38 10.84,17.32C11.18,17.08 12.07,16.63 13.16,17.34C13.34,19.39 15,21 17.06,21C19.23,21 21,19.21 21,17C21,14.79 19.23,13 17.06,13M6.94,14.15C8.5,14.15 9.75,15.42 9.75,17C9.75,18.58 8.5,19.85 6.94,19.85C5.38,19.85 4.13,18.58 4.13,17C4.13,15.42 5.38,14.15 6.94,14.15M17.06,14.15C18.62,14.15 19.88,15.42 19.88,17C19.88,18.58 18.62,19.85 17.06,19.85C15.5,19.85 14.25,18.58 14.25,17C14.25,15.42 15.5,14.15 17.06,14.15M22,10.5H2V12H22V10.5M15.53,2.63C15.31,2.14 14.75,1.88 14.22,2.05L12,2.79L9.77,2.05L9.72,2.04C9.19,1.89 8.63,2.17 8.43,2.68L6,9H18L15.56,2.68L15.53,2.63Z"/></svg>
+    <h3>Tab privat</h3>
+    <p>Riwayat, cookie, dan data situs dari tab privat dihapus saat semua tab privat ditutup.
+       Bookmark dan unduhan tetap tersimpan. Situs dan penyedia internet masih bisa melihat aktivitas Anda.</p>
+  </section>
+</main>
+<script>
+let ENGINE = 'https://www.google.com/search?q=';
+const COLORS = ['#7C5CFF','#E0573F','#2E9E6B','#2F7CF6','#C2408F','#D98A1C','#11A3A3','#6A6F86'];
+function color(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}}
+function go(q){
+  q=q.trim(); if(!q) return;
+  const isUrl=/^[a-z]+:\/\//i.test(q) || (!/\s/.test(q) && /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(q));
+  location.href = isUrl ? (/^[a-z]+:\/\//i.test(q) ? q : 'https://'+q) : ENGINE+encodeURIComponent(q);
+}
+document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); go(document.getElementById('q').value); });
+// dipanggil Raja Browser: {private, engine, placeholder, tiles:[{url,title}]}
+window.rajaHome = function(d){
+  if (d.engine) ENGINE = d.engine;
+  if (d.placeholder) document.getElementById('q').placeholder = d.placeholder;
+  document.body.classList.toggle('private', !!d.private);
+  const box = document.getElementById('tiles');
+  if (!d.tiles || !d.tiles.length) return;
+  box.innerHTML = '';
+  for (const t of d.tiles.slice(0, 8)) {
+    const a = document.createElement('a'); a.className = 'tile'; a.href = t.url;
+    const name = (t.title || host(t.url)).trim();
+    const av = document.createElement('div'); av.className = 'av';
+    av.textContent = (host(t.url)[0] || '?').toUpperCase(); av.style.background = color(host(t.url));
+    const s = document.createElement('span'); s.textContent = name;
+    a.append(av, s); box.append(a);
+  }
+};
+if (new URLSearchParams(location.search).get('private') === '1') document.body.classList.add('private');
+</script>
+</body></html>
