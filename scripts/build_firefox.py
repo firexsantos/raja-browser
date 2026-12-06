@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bangun ekstensi "Raja untuk Firefox" dari folder firefox/ + aset bersama Raja Browser Android.
+"""Bangun ekstensi Firefox "Raja: Blokir Iklan & Privasi" dari folder firefox/ + aset bersama Raja Browser Android.
 
 Hasil:
   dist/firefox-ext/              folder siap dimuat (about:debugging → Muat Pengaya Sementara → manifest.json)

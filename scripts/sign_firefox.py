@@ -79,7 +79,7 @@ def call(method, path, key, data=None, files=None, raw=False):
         sys.exit(f"AMO menolak ({e.code}) {method} {url}:\n{e.read().decode(errors='replace')[:1500]}")
 
 
-def wait(fn, done, what, timeout=900):
+def wait(fn, done, what, timeout=int(os.environ.get("AMO_WAIT", "900"))):
     start = time.time()
     while True:
         r = fn()
@@ -99,19 +99,29 @@ def main():
     if not xpi.exists():
         sys.exit("Jalankan dulu: python3 scripts/build_firefox.py")
 
-    print(f"Mengunggah {xpi.name} (kanal unlisted)…")
-    up = call("POST", "/addons/upload/", key, data={"channel": "unlisted"}, files={"upload": xpi})
-    up = wait(lambda: call("GET", f"/addons/upload/{up['uuid']}/", key), lambda r: r["processed"], "validasi Mozilla")
-    if not up["valid"]:
-        sys.exit("Validasi gagal:\n" + json.dumps(up.get("validation"), indent=1, ensure_ascii=False)[:3000])
+    # versi ini sudah pernah dikirim? lanjutkan saja (menunggu tanda tangan / mengunduh), jangan unggah ulang
+    v = None
+    if call("GET", f"/addons/addon/{guid}/", key) is not None:
+        found = call("GET", f"/addons/addon/{guid}/versions/?filter=all_with_unlisted", key) or {}
+        v = next((x for x in found.get("results", []) if x["version"] == ver), None)
+        if v:
+            print(f"Versi {ver} sudah dikirim (status: {v['file']['status']}), melanjutkan…")
 
-    if call("GET", f"/addons/addon/{guid}/", key) is None:
-        print("Mendaftarkan add-on baru…")
-        v = call("POST", "/addons/addon/", key, data={"version": {"upload": up["uuid"]}})["version"]
-    else:
-        print("Menambah versi baru…")
-        v = call("POST", f"/addons/addon/{guid}/versions/", key, data={"upload": up["uuid"]})
+    if v is None:
+        print(f"Mengunggah {xpi.name} (kanal unlisted)…")
+        up = call("POST", "/addons/upload/", key, data={"channel": "unlisted"}, files={"upload": xpi})
+        up = wait(lambda: call("GET", f"/addons/upload/{up['uuid']}/", key), lambda r: r["processed"], "validasi Mozilla")
+        if not up["valid"]:
+            sys.exit("Validasi gagal:\n" + json.dumps(up.get("validation"), indent=1, ensure_ascii=False)[:3000])
+        if call("GET", f"/addons/addon/{guid}/", key) is None:
+            print("Mendaftarkan add-on baru…")
+            v = call("POST", "/addons/addon/", key, data={"version": {"upload": up["uuid"]}})["version"]
+        else:
+            print("Menambah versi baru…")
+            v = call("POST", f"/addons/addon/{guid}/versions/", key, data={"upload": up["uuid"]})
 
+    if v["file"]["status"] == "disabled":
+        sys.exit("Mozilla menolak/menonaktifkan versi ini — cek email dari Mozilla atau halaman Developer Hub.")
     v = wait(lambda: call("GET", f"/addons/addon/{guid}/versions/{v['id']}/", key),
              lambda r: r and r.get("file", {}).get("status") == "public", "tanda tangan Mozilla")
     out = ROOT / f"dist/raja-firefox-{ver}-signed.xpi"

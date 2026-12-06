@@ -1,4 +1,4 @@
-# Raja untuk Firefox
+# Raja: Blokir Iklan & Privasi (ekstensi Firefox)
 
 Ekstensi Firefox yang membawa fitur Raja Browser ke Firefox asli — jadi login Google dan situs lain tetap normal,
 karena yang Anda pakai memang Firefox.
@@ -26,4 +26,4 @@ Hasilnya `dist/firefox-ext/` (folder) dan `dist/raja-firefox-<versi>.xpi`.
 - **Permanen:** Firefox rilis hanya memasang ekstensi yang ditandatangani Mozilla. Unggah `.xpi` ke
   [addons.mozilla.org](https://addons.mozilla.org/developers/) sebagai *unlisted* (gratis, tidak tampil di toko),
   lalu pasang file `.xpi` bertanda tangan yang diberikan Mozilla.
-- Agar aktif di jendela privat: `about:addons` → Raja untuk Firefox → *Jalankan di Jendela Privat* → Izinkan.
+- Agar aktif di jendela privat: `about:addons` → Raja: Blokir Iklan & Privasi → *Jalankan di Jendela Privat* → Izinkan.

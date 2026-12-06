@@ -1,4 +1,4 @@
-/* Raja untuk Firefox — latar belakang.
+/* Raja: Blokir Iklan & Privasi (ekstensi Firefox) — latar belakang.
  * Pemblokir memakai declarativeNetRequest (aturan statis dari daftar domain Raja), jadi tidak perlu
  * membaca setiap permintaan di JavaScript. Skrip konten didaftarkan sesuai pengaturan. */
 const DEF = { adblock: true, ytAdblock: true, sponsorBlock: true, cookieBanners: true, videoSpeed: true, theme: true };
