@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Raja untuk Firefox",
+  "short_name": "Raja",
+  "version": "0.1.0",
+  "description": "Fitur Raja Browser di Firefox: pemblokir iklan & pelacak (±125 rb domain), iklan YouTube, SponsorBlock, penghilang banner cookie, pengatur kecepatan video, beranda dan tema ungu Raja.",
+  "author": "Raja Browser",
+  "homepage_url": "https://github.com/firexsantos/raja-browser",
+  "icons": { "16": "icons/raja-16.png", "32": "icons/raja-32.png", "48": "icons/raja-48.png", "96": "icons/raja-128.png", "128": "icons/raja-128.png" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "raja-firefox@rajabrowser.app",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "permissions": ["storage", "scripting", "declarativeNetRequest", "topSites", "search", "theme", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "scripts": ["background.js"] },
+  "action": { "default_title": "Raja", "default_popup": "popup/popup.html", "default_icon": { "16": "icons/raja-16.png", "32": "icons/raja-32.png" } },
+  "chrome_url_overrides": { "newtab": "newtab/newtab.html" },
+  "declarative_net_request": { "rule_resources": [] }
+}
