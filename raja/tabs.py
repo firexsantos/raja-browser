@@ -1,10 +1,11 @@
 """Tab, tampilan web, dan sidebar tab vertikal."""
+import re
 import time
 
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QListWidget, QListWidgetItem, QMenu,
-                               QStyle, QStyledItemDelegate)
+from PySide6.QtWidgets import (QAbstractItemView, QListWidget, QListWidgetItem, QMenu, QSizePolicy,
+                               QStyle, QStyledItemDelegate, QToolTip, QWidget)
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -68,6 +69,10 @@ class Tab(QObject):
                                  f"\nContainer: {self.container}")
             if lw:
                 lw.viewport().update()
+        if self.pinned:
+            grid = getattr(self.browser, "pinned_grid", None)
+            if grid is not None:
+                grid.update()
 
 
 class QuietPage(QWebEnginePage):
@@ -144,7 +149,8 @@ class TabDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         lw = self.parent()
         if lw.flow() == QListWidget.Flow.LeftToRight:
-            return QSize(200, 32)
+            tab = index.data(ROLE_TAB)
+            return QSize(44 if tab is not None and tab.pinned else 200, 32)
         return QSize(lw.viewport().width(), 34)
 
     def close_rect(self, rect):
@@ -175,6 +181,18 @@ class TabDelegate(QStyledItemDelegate):
             painter.drawRoundedRect(QRect(r.left() + 2, r.top() + 6, 3, r.height() - 12), 1.5, 1.5)
 
         state = tab.state()
+        if tab.pinned and self.parent().flow() == QListWidget.Flow.LeftToRight:
+            # bilah tab atas: tab sematan hanya ikon (seperti Firefox)
+            ir = QRect(r.center().x() - 8, r.center().y() - 8, 16, 16)
+            if not tab.icon.isNull():
+                tab.icon.paint(painter, ir, mode=QIcon.Mode.Disabled if state in ("sleep", "lazy") else QIcon.Mode.Normal)
+            else:
+                painter.drawPixmap(ir.topLeft(), icons.pixmap("globe", pal["muted"], 16))
+            if has_unread(tab):
+                painter.setBrush(QColor(pal["accent"]))
+                painter.drawEllipse(QRectF(ir.right() - 1, ir.top() - 3, 7, 7))
+            painter.restore()
+            return
         x = r.left() + 12
         icon_rect = QRect(x, r.top() + (r.height() - 16) // 2, 16, 16)
         if not tab.icon.isNull():
@@ -251,7 +269,8 @@ class TabList(QListWidget):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.setUniformItemSizes(True)
+        self.setUniformItemSizes(False)          # tab sematan di bilah atas lebih sempit
+        self._shown = []
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         # perbarui badge audio / status tidur secara berkala
@@ -271,18 +290,35 @@ class TabList(QListWidget):
             self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.doItemsLayout()
 
+    def vertical(self):
+        return self.flow() == QListWidget.Flow.TopToBottom
+
     def visible_tabs(self):
-        return [self.item(i).data(ROLE_TAB) for i in range(self.count()) if not self.isRowHidden(i)]
+        """Tab yang terlihat (lolos filter), termasuk tab sematan yang tampil di kisi atas."""
+        shown = {id(t) for t in self._shown}
+        return [t for t in self.tabs() if id(t) in shown]
+
+    def pinned_shown(self):
+        return [t for t in self.visible_tabs() if t.pinned]
 
     def apply_filter(self, workspace, query=""):
-        """Tampilkan hanya tab di workspace aktif (dan cocok dengan pencarian, jika ada)."""
+        """Tampilkan hanya tab di workspace aktif (dan cocok dengan pencarian, jika ada).
+        Di sidebar vertikal, tab sematan disembunyikan dari daftar karena tampil di kisi ikon."""
         q = (query or "").lower().strip()
+        vertical = self.vertical()
+        shown = []
         for i in range(self.count()):
             t = self.item(i).data(ROLE_TAB)
             show = (t.workspace or workspace) == workspace
             if show and q:
                 show = q in (t.title or "").lower() or q in t.current_url().toString().lower()
-            self.setRowHidden(i, not show)
+            if show:
+                shown.append(t)
+            self.setRowHidden(i, not show or (vertical and t.pinned))
+        self._shown = shown
+        grid = getattr(self.browser, "pinned_grid", None)
+        if grid is not None:
+            grid.refresh()
 
     def tabs(self):
         return [self.item(i).data(ROLE_TAB) for i in range(self.count())]
@@ -306,7 +342,7 @@ class TabList(QListWidget):
             if e.button() == Qt.MouseButton.MiddleButton and not tab.pinned:
                 self.browser.close_tab(tab)
                 return
-            if e.button() == Qt.MouseButton.LeftButton:
+            if e.button() == Qt.MouseButton.LeftButton and not (tab.pinned and not self.vertical()):
                 r = self.visualItemRect(item).adjusted(4, 2, -4, -2)
                 if self.delegate.close_rect(r).contains(e.position().toPoint()):
                     self.browser.close_tab(tab)
@@ -321,13 +357,15 @@ class TabList(QListWidget):
 
     def _menu(self, pos: QPoint):
         item = self.itemAt(pos)
+        self.build_menu(item.data(ROLE_TAB) if item is not None else None).exec(self.mapToGlobal(pos))
+
+    def build_menu(self, tab):
         b = self.browser
         m = QMenu(self)
-        if item is None:
+        if tab is None:
             m.addAction("Tab baru", b.new_tab)
             m.addAction("Tab privat", lambda: b.new_tab(container=P.PRIVATE))
         else:
-            tab = item.data(ROLE_TAB)
             m.addAction("Lepas sematan" if tab.pinned else "📌 Sematkan tab", lambda: b.toggle_pin(tab))
             if tab is getattr(b, "split_tab", None):
                 m.addAction("Tutup split view", b.close_split)
@@ -358,4 +396,193 @@ class TabList(QListWidget):
             m.addAction("Tutup tab lain", lambda: [b.close_tab(t) for t in self.visible_tabs()
                                                    if t is not tab and not t.pinned])
             m.addAction("Tutup", lambda: b.close_tab(tab))
-        m.exec(self.mapToGlobal(pos))
+        return m
+
+
+_UNREAD = re.compile(r"^\s*[(\[]\s*\d+\+?\s*[)\]]")
+
+
+def has_unread(tab):
+    """Judul seperti "(47) YouTube" atau "Kotak Masuk (3)"? → tampilkan titik notifikasi."""
+    t = tab.title or ""
+    return bool(_UNREAD.match(t) or re.search(r"\(\d[\d.,]*\+?\)", t))
+
+
+class PinnedGrid(QWidget):
+    """Kisi ikon tab sematan di atas sidebar (seperti tab vertikal Firefox).
+    Klik untuk membuka, seret untuk mengurutkan, klik kanan untuk menu tab."""
+
+    TILE_H = 40
+    MIN_W = 46
+    GAP = 6
+
+    def __init__(self, browser, tablist):
+        super().__init__()
+        self.browser = browser
+        self.tablist = tablist
+        self.setObjectName("pinnedgrid")
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+        self._hover = -1
+        self._press = None            # (indeks, posisi) saat tombol kiri ditekan
+        self._drop = None             # indeks tujuan saat menyeret
+        self.setFixedHeight(0)
+        self.hide()
+
+    # ---- tata letak
+    def tabs(self):
+        return self.tablist.pinned_shown()
+
+    def cols(self):
+        return max(1, (self.width() - 4 + self.GAP) // (self.MIN_W + self.GAP))
+
+    def rects(self, n=None):
+        n = len(self.tabs()) if n is None else n
+        c = self.cols()
+        tw = (self.width() - 4 - (c - 1) * self.GAP) / c
+        return [QRectF(2 + (i % c) * (tw + self.GAP), 2 + (i // c) * (self.TILE_H + self.GAP), tw, self.TILE_H)
+                for i in range(n)]
+
+    def refresh(self):
+        n = len(self.tabs())
+        show = n > 0 and self.tablist.vertical()
+        rows = -(-n // self.cols()) if show else 0
+        self.setFixedHeight(rows * self.TILE_H + max(0, rows - 1) * self.GAP + 8 if rows else 0)
+        self.setVisible(show)
+        self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if e.oldSize().width() != e.size().width():
+            self.refresh()
+
+    def index_at(self, pos):
+        for i, r in enumerate(self.rects()):
+            if r.contains(pos):
+                return i
+        return -1
+
+    # ---- gambar
+    def paintEvent(self, _e):
+        pal = self.browser.palette_colors
+        tabs = self.tabs()
+        cur = self.browser.current_tab()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        order = list(range(len(tabs)))
+        if self._press is not None and self._drop is not None and self._drop != self._press[0]:
+            order.insert(self._drop, order.pop(self._press[0]))        # pratinjau urutan baru saat menyeret
+        for slot, (i, r) in enumerate(zip(order, self.rects(len(tabs)))):
+            tab = tabs[i]
+            selected = tab is cur
+            dragging = self._press is not None and self._drop is not None and i == self._press[0]
+            bg = QColor(pal["surface"] if selected else (pal["hover"] if slot == self._hover else pal["surface2"]))
+            p.setPen(QPen(QColor(pal["accent"]), 1.6) if selected else QPen(QColor(pal["border"]), 1))
+            p.setBrush(bg)
+            p.setOpacity(0.55 if dragging else 1.0)
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+            state = tab.state()
+            ir = QRect(int(r.center().x()) - 9, int(r.center().y()) - 9, 18, 18)
+            # tab sematan yang belum/tidak dimuat tetap berwarna, hanya sedikit transparan (seperti Firefox)
+            if state in ("sleep", "lazy") and not dragging:
+                p.setOpacity(0.7)
+            if not tab.icon.isNull():
+                tab.icon.paint(p, ir)
+            else:
+                p.drawPixmap(ir.topLeft(), icons.pixmap("globe", pal["muted"], 18))
+            p.setOpacity(0.55 if dragging else 1.0)
+            p.setPen(Qt.PenStyle.NoPen)
+            # titik notifikasi (judul memuat jumlah belum dibaca)
+            if has_unread(tab):
+                p.setBrush(QColor(pal["bg"]))
+                p.drawEllipse(QRectF(ir.right() - 2, ir.top() - 5, 11, 11))
+                p.setBrush(QColor(pal["accent"]))
+                p.drawEllipse(QRectF(ir.right(), ir.top() - 3, 7, 7))
+            # suara / bisu
+            if tab.view is not None:
+                page = tab.view.page()
+                name = "mute" if page.isAudioMuted() else ("volume" if page.recentlyAudible() else None)
+                if name:
+                    p.drawPixmap(int(r.right()) - 15, int(r.bottom()) - 15, icons.pixmap(name, pal["muted"], 12))
+            # warna container + progres muat
+            color = self.browser.profiles.color(tab.container)
+            if color:
+                p.setBrush(QColor(color))
+                p.drawRoundedRect(QRectF(r.center().x() - 7, r.bottom() - 4, 14, 2.5), 1.2, 1.2)
+            if tab.progress < 100:
+                p.setBrush(QColor(pal["accent"]))
+                p.drawRoundedRect(QRectF(r.left() + 6, r.bottom() - 3, (r.width() - 12) * tab.progress / 100, 2), 1, 1)
+            p.setOpacity(1.0)
+        p.end()
+
+    # ---- mouse
+    def event(self, e):
+        if e.type() == QEvent.Type.ToolTip:
+            i = self.index_at(e.position() if hasattr(e, "position") else e.pos())
+            tabs = self.tabs()
+            if 0 <= i < len(tabs):
+                t = tabs[i]
+                QToolTip.showText(e.globalPos(), f"{t.title or 'Tab'}\n{t.current_url().toDisplayString()}", self)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().event(e)
+
+    def mouseMoveEvent(self, e):
+        pos = e.position()
+        if self._press is not None and (pos - self._press[1]).manhattanLength() > 8:
+            i = self.index_at(pos)
+            self._drop = i if i >= 0 else len(self.tabs()) - 1
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        else:
+            self._hover = self.index_at(pos)
+        self.update()
+
+    def leaveEvent(self, _e):
+        self._hover = -1
+        self.update()
+
+    def mousePressEvent(self, e):
+        i = self.index_at(e.position())
+        if i < 0:
+            return
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._press = (i, e.position())
+            self._drop = None
+
+    def mouseReleaseEvent(self, e):
+        if e.button() != Qt.MouseButton.LeftButton or self._press is None:
+            return
+        src, _ = self._press
+        drop = self._drop
+        self._press = self._drop = None
+        self.unsetCursor()
+        tabs = self.tabs()
+        if src >= len(tabs):
+            return
+        if drop is not None and drop != src:
+            self._move(tabs[src], drop)
+        elif drop is None:
+            self.tablist.setCurrentItem(tabs[src].item)
+        self.update()
+
+    def _move(self, tab, to):
+        """Pindahkan tab sematan ke posisi ke-`to` di antara tab sematan yang terlihat."""
+        others = [t for t in self.tabs() if t is not tab]
+        lw = self.tablist
+        cur = self.browser.current_tab()
+        item = lw.takeItem(lw.row(tab.item))
+        row = lw.row(others[to].item) if to < len(others) else lw.row(others[-1].item) + 1
+        lw.insertItem(row, item)
+        tab.item = item
+        self.browser.apply_tab_filter()
+        if cur is not None and cur.item is not None:
+            lw.setCurrentItem(cur.item)
+
+    def _menu(self, pos):
+        i = self.index_at(pos)
+        tabs = self.tabs()
+        if 0 <= i < len(tabs):
+            self.tablist.build_menu(tabs[i]).exec(self.mapToGlobal(pos))

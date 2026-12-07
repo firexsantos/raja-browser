@@ -25,7 +25,7 @@ from .updater import Updater
 from .passwords import WORLD, FormBridge, PasswordManager, PasswordStore, fill_js
 from .config import APP_NAME, DATA_DIR, USERSCRIPTS_DIR
 from .settings_dialog import SettingsDialog
-from .tabs import LS, Tab, TabList
+from .tabs import LS, PinnedGrid, Tab, TabList
 from .urlbar import Omnibox
 from . import capture
 from .history_dialog import ClearDataDialog, HistoryDialog
@@ -285,6 +285,9 @@ class MainWindow(QMainWindow):
         self.btn_container.setMenu(self.container_menu)
         self.tablist = TabList(self)
         self.tablist.currentItemChanged.connect(self._on_current_changed)
+        self.pinned_grid = PinnedGrid(self, self.tablist)
+        self.tablist.currentItemChanged.connect(lambda *_: self.pinned_grid.update())
+        self.tablist._tick.timeout.connect(self.pinned_grid.update)
         self.btn_workspace = QPushButton(objectName="workspace", flat=True)
         self.btn_workspace.setCursor(Qt.CursorShape.PointingHandCursor)
         self.workspace_menu = QMenu(self)
@@ -299,6 +302,7 @@ class MainWindow(QMainWindow):
         newrow.setSpacing(2)
         newrow.addWidget(self.btn_newtab, 1)
         newrow.addWidget(self.btn_container)
+        self.side_layout.addWidget(self.pinned_grid)      # tab sematan: kisi ikon di atas (ala Firefox)
         self.side_layout.addLayout(newrow)
         self.side_layout.addWidget(self.tablist, 1)
 
@@ -761,6 +765,8 @@ class MainWindow(QMainWindow):
                 self.tablist.setCurrentItem(others[0].item)
         self.tablist.takeItem(self.tablist.row(tab.item))
         tab.item = None
+        if tab.pinned:
+            self.pinned_grid.refresh()
         if tab.view is not None:
             self.devtools.unlink_page(tab.view.page())
             self.stack.removeWidget(tab.view)

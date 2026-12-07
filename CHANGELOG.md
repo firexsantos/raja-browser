@@ -2,6 +2,14 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah (desktop)
+- **Tab sematan bergaya Firefox**: di sidebar vertikal, tab yang disematkan tampil sebagai kisi ikon di bagian atas
+  (tanpa judul), dengan titik notifikasi bila judul memuat jumlah belum dibaca (mis. "(47)"), tanda suara/bisu,
+  warna container, dan bingkai aksen untuk tab aktif. Seret untuk mengurutkan, klik kanan untuk menu tab.
+- Di bilah tab atas (mode horizontal), tab sematan kini hanya ikon.
+
 ## [0.9.14] - 2026-12-05
 
 ### Diperbaiki (Android)
