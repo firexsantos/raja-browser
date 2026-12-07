@@ -13,9 +13,13 @@ import tempfile
 import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QToolButton, QVBoxLayout, QWidget
+try:
+    from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PySide6.QtMultimediaWidgets import QVideoWidget
+    AVAILABLE = True
+except ImportError:                       # paket tanpa QtMultimedia: tombol tetap aman, pemutar dinonaktifkan
+    AVAILABLE = False
 
 MESSAGE = "__raja_extplay__ "
 # situs yang boleh meminta Pemutar Raja (pesan dari situs lain diabaikan)
@@ -255,6 +259,9 @@ class ExternalPlayer(QWidget):
 
 
 def open_player(browser, page_url, profile):
+    if not AVAILABLE:
+        browser.flash("Pemutar Raja tidak tersedia di paket ini (QtMultimedia tidak ada)")
+        return None
     w = ExternalPlayer(browser, page_url, profile)
     browser._ext_players = [p for p in getattr(browser, "_ext_players", []) if p.isVisible()] + [w]
     return w

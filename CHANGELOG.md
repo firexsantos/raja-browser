@@ -2,6 +2,12 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki
+- **Paket .deb/.exe kini menyertakan QtMultimedia + FFmpeg** yang dibutuhkan Pemutar Raja (di v0.9.23 modul ini
+  masih dibuang dari paket, sehingga tombol "Putar di Pemutar Raja" hanya berfungsi saat dijalankan dari source).
+
 ## [0.9.23] - 2026-12-08
 
 ### Diperbaiki (desktop)

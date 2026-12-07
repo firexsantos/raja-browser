@@ -7,7 +7,8 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 root = Path(SPECPATH).parent
-hidden = ["raja.ff_decrypt"] + collect_submodules("yt_dlp.extractor") + collect_submodules("yt_dlp.postprocessor")
+# QtMultimedia (+ FFmpeg bawaannya) dipakai Pemutar Raja untuk video H.264 (raja/extplayer.py)
+hidden = ["raja.ff_decrypt", "raja.extplayer", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets"] + collect_submodules("yt_dlp.extractor") + collect_submodules("yt_dlp.postprocessor")
 extra_datas = collect_data_files("yt_dlp_ejs") + collect_data_files("imageio_ffmpeg")
 if sys.platform.startswith("linux"):
     hidden += ["secretstorage", "jeepney"]
@@ -18,7 +19,7 @@ a = Analysis(
     datas=[(str(root / "CHANGELOG.md"), "."), (str(root / "assets"), "assets")] + extra_datas,
     hiddenimports=hidden,
     excludes=["tkinter", "PySide6.Qt3DCore", "PySide6.QtQuick3D", "PySide6.QtCharts",
-              "PySide6.QtDataVisualization", "PySide6.QtMultimedia", "PySide6.QtBluetooth",
+              "PySide6.QtDataVisualization", "PySide6.QtBluetooth",
               "PySide6.QtSensors", "PySide6.QtSerialPort", "PySide6.QtDesigner"],
     noarchive=False,
 )
@@ -30,7 +31,7 @@ _DROP = re.compile(
     r"Qt6?QuickShapes|Qt6?QuickTimeline|Qt6?QuickParticles|Qt6?QuickVectorImage|Qt6?LabsStyleKit|"
     r"Qt6?Labs|Qt6?ShaderTools|Qt6?Pdf|Qt6?VirtualKeyboard|Qt6?Graphs|Qt6?Location|Qt6?Scxml|"
     r"Qt6?SpatialAudio|Qt6?TextToSpeech|Qt6?RemoteObjects|Qt6?Help|Qt6?Sql|Qt6?Test|Qt6?Svg?Widgets|"
-    r"Qt6?Multimedia|Qt6?3D|Qt6?QmlLocalStorage|Qt6?QuickTest|qmldbg_|libqpdf)", re.I)
+    r"Qt6?MultimediaQuick|Qt6?3D|Qt6?QmlLocalStorage|Qt6?QuickTest|qmldbg_|libqpdf)", re.I)
 
 
 def _keep(entry):
