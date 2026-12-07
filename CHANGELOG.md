@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.21] - 2026-12-07
 
 ### Ditambahkan (desktop)
 - **Asisten Raja** (tab "Asisten" di panel AI): AI yang menjalankan perintah browser dengan bahasa biasa, mis.

@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-__version__ = "0.9.20"
+__version__ = "0.9.21"
 APP_REPO = "firexsantos/raja-browser"
 
 ROOT = Path(__file__).resolve().parents[1]
