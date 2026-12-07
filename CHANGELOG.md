@@ -2,6 +2,20 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (desktop)
+- **Ctrl+T (dan pintasan lain yang juga ada di menu ☰) tidak berfungsi**: tombolnya terdaftar dua kali (pintasan
+  jendela + item menu) sehingga Qt menolak keduanya. Kini item menu hanya menampilkan teks pintasannya.
+- **Tersendat tiap 3 detik**: pengukuran RAM untuk bilah status berjalan di thread tampilan (±90 ms sekali jalan,
+  memindai semua proses di sistem). Kini berjalan di thread latar dan hanya menelusuri proses milik Raja.
+
+### Diubah (desktop)
+- **Bilah status bawah dihapus** — halaman penuh sampai bawah. URL tautan dan pesan singkat tampil melayang di
+  pojok kiri bawah halaman (ala Firefox).
+- **Alat di dasar sidebar** (ala Firefox): Sinkronisasi, Kata sandi, Pengaturan, Bookmark, Panel AI, Riwayat.
+  Jumlah tab & pemakaian RAM ada di tooltip area tersebut.
+
 ## [0.9.16] - 2026-12-07
 
 ### Ditambahkan (desktop)

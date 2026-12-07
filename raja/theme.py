@@ -201,6 +201,10 @@ QMenu::separator {{ height: 1px; background: {border}; margin: 4px 6px; }}
 QProgressBar#loadbar {{ background: transparent; border: none; max-height: 2px; }}
 QProgressBar#loadbar::chunk {{ background: {accent}; }}
 QStatusBar {{ background: {bg}; color: {muted}; }}
+QToolButton#sidetool {{ padding: 7px; border-radius: 8px; border: none; background: transparent; }}
+QToolButton#sidetool:hover {{ background: {hover}; }}
+QLabel#statustip {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 6px;
+    padding: 3px 8px; }}
 QStatusBar QLabel {{ color: {muted}; padding: 0 6px; }}
 QDockWidget {{ color: {text}; titlebar-close-icon: none; }}
 QDockWidget::title {{ background: {bg}; padding: 6px; }}

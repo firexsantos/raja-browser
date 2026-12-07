@@ -2,11 +2,12 @@
 import json
 import os
 import re
+import threading
 import time
 
-from PySide6.QtCore import QPoint, QSize, QStringListModel, Qt, QTimer, QUrl
+from PySide6.QtCore import QPoint, QSize, QStringListModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QHBoxLayout, QInputDialog, QLabel,
+from PySide6.QtWidgets import (QApplication, QCompleter, QDockWidget, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                                QPushButton,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
@@ -64,9 +65,31 @@ def _pss_kb(pid):
     return 0
 
 
+def _children(pid):
+    """Anak langsung sebuah proses (dari /proc/<pid>/task/*/children); None bila kernel tak mendukung."""
+    out = []
+    try:
+        for tid in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{tid}/children") as f:
+                out.extend(int(x) for x in f.read().split())
+    except FileNotFoundError:
+        return None if pid == os.getpid() else out
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def process_tree_rss_mb():
-    """Total RAM (PSS) proses browser + semua proses render Chromium."""
+    """Total RAM (PSS) proses browser + semua proses render Chromium.
+    Bisa memakan puluhan ms (smaps_rollup proses besar) — panggil dari thread latar, bukan thread UI."""
     me = os.getpid()
+    if _children(me) is not None:            # cepat: telusuri pohon proses sendiri saja
+        total, stack = 0, [me]
+        while stack:
+            p = stack.pop()
+            total += _pss_kb(p)
+            stack.extend(_children(p) or [])
+        return total / 1024
     children = {}
     try:
         pids = [p for p in os.listdir("/proc") if p.isdigit()]
@@ -88,6 +111,8 @@ def process_tree_rss_mb():
 
 
 class MainWindow(QMainWindow):
+    _ram_ready = Signal(float)
+
     def __init__(self, config, adblocker, profiles):
         super().__init__()
         self.config = config
@@ -132,6 +157,8 @@ class MainWindow(QMainWindow):
 
         self._sleep_timer = QTimer(self, interval=20_000, timeout=self.check_sleep)
         self._sleep_timer.start()
+        self._ram_busy = False
+        self._ram_ready.connect(self._show_ram)
         self._stat_timer = QTimer(self, interval=3000, timeout=self.update_stats)
         self._stat_timer.start()
 
@@ -305,6 +332,25 @@ class MainWindow(QMainWindow):
         self.side_layout.addWidget(self.pinned_grid)      # tab sematan: kisi ikon di atas (ala Firefox)
         self.side_layout.addLayout(newrow)
         self.side_layout.addWidget(self.tablist, 1)
+        # alat di dasar sidebar (ala Firefox): pengganti bilah status
+        self.side_tools = QWidget(objectName="sidetools")
+        grid = QGridLayout(self.side_tools)
+        grid.setContentsMargins(2, 6, 2, 0)
+        grid.setSpacing(2)
+        self._side_btns = {}
+        for i, (key, icon_name, tip) in enumerate((
+                ("sync", "devices", "Sinkronisasi"), ("passwords", "key", "Kata sandi"),
+                ("settings", "settings", "Pengaturan"), ("bookmarks", "star", "Bookmark"),
+                ("ai_panel", "sparkles", "Panel AI"), ("history", "clock", "Riwayat"))):
+            b = QToolButton(objectName="sidetool", toolTip=tip, autoRaise=True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setProperty("icon_name", icon_name)
+            b.clicked.connect(lambda _c=False, k=key: self.commands()[k][1]())
+            self._icon_buttons.append(b)
+            self._side_btns[key] = b
+            grid.addWidget(b, i // 3, i % 3, Qt.AlignmentFlag.AlignLeft)
+        grid.setColumnStretch(3, 1)
+        self.side_layout.addWidget(self.side_tools)
 
         # halaman web tampil sebagai "kartu" dengan tepi membulat
         content = QWidget(objectName="contentwrap")
@@ -363,16 +409,14 @@ class MainWindow(QMainWindow):
         self.dev_dock = self.devtools.dock
 
         # --- status bar
-        sb = self.statusBar()
-        self.lbl_sync = QToolButton(objectName="syncstatus", autoRaise=True)
-        self.lbl_sync.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.lbl_sync.clicked.connect(self.open_sync)
-        self.lbl_sync.hide()
-        self.lbl_ram = QLabel()
-        self.lbl_tabs = QLabel()
-        sb.addPermanentWidget(self.lbl_sync)
-        sb.addPermanentWidget(self.lbl_tabs)
-        sb.addPermanentWidget(self.lbl_ram)
+        # tanpa bilah status: halaman penuh sampai bawah. URL tautan & pesan singkat tampil melayang
+        # di pojok kiri bawah halaman (ala Firefox); info tab/RAM ada di tooltip alat sidebar.
+        self.statusBar().hide()
+        self.status_tip = QLabel(self.card, objectName="statustip")
+        self.status_tip.hide()
+        self._status_timer = QTimer(self, singleShot=True, timeout=self.status_tip.hide)
+        self._stats_tabs = self._stats_ram = ""
+        self._tip_link = False
 
     def _build_menu(self):
         m = QMenu(self)
@@ -502,6 +546,7 @@ class MainWindow(QMainWindow):
         if vertical:
             self.splitter.setOrientation(Qt.Orientation.Horizontal)
             self.side_layout.setDirection(QVBoxLayout.Direction.TopToBottom)
+            self.side_tools.show()
             self.sidebar.setMinimumHeight(0)
             self.sidebar.setMaximumHeight(16777215)
             self.sidebar.setMinimumWidth(140)
@@ -512,6 +557,7 @@ class MainWindow(QMainWindow):
         else:
             self.splitter.setOrientation(Qt.Orientation.Vertical)
             self.side_layout.setDirection(QVBoxLayout.Direction.RightToLeft)
+            self.side_tools.hide()
             self.sidebar.setMinimumWidth(0)
             self.sidebar.setMaximumWidth(16777215)
             self.sidebar.setFixedHeight(42)
@@ -563,9 +609,16 @@ class MainWindow(QMainWindow):
                 sc = QShortcut(QKeySequence(seq), self, actions[key])
                 sc.setContext(Qt.ShortcutContext.WindowShortcut)
                 self._shortcuts.append(sc)
-                if key in self._menu_actions:
-                    self._menu_actions[key].setShortcut(QKeySequence(seq))
-                    self._menu_actions[key].setShortcutVisibleInContextMenu(True)
+        # Item menu hanya MENAMPILKAN pintasannya (teks setelah \t). Bila QAction menu juga diberi
+        # setShortcut, Qt melihat dua pemilik tombol yang sama ("Ambiguous shortcut overload") dan tidak
+        # menjalankan keduanya — penyebab Ctrl+T dkk. tidak berfungsi.
+        sc_cfg = self.config.get("shortcuts", {})
+        for key, act in self._menu_actions.items():
+            base = act.property("raja_label") or act.text().split("\t")[0]
+            act.setProperty("raja_label", base)
+            seq = sc_cfg.get(key) if key in actions else ""
+            nice = QKeySequence(seq).toString(QKeySequence.SequenceFormat.NativeText) if seq else ""
+            act.setText(f"{base}\t{nice}" if nice else base)
         for i in range(1, 10):
             sc = QShortcut(QKeySequence(f"Alt+{i}"), self, lambda i=i: self.select_index(i - 1))
             self._shortcuts.append(sc)
@@ -732,8 +785,7 @@ class MainWindow(QMainWindow):
         v.loadStarted.connect(lambda t=tab: self._on_load_started(t))
         v.loadProgress.connect(lambda p, t=tab: self._on_progress(t, p))
         v.loadFinished.connect(lambda ok, t=tab: self._on_load_finished(t, ok))
-        page.linkHovered.connect(lambda url: self.statusBar().showMessage(url, 3000) if url
-                                 else self.statusBar().clearMessage())
+        page.linkHovered.connect(self._link_hovered)
         page.fullScreenRequested.connect(self._on_fullscreen_request)
         page.permissionRequested.connect(self._on_permission)
         page.windowCloseRequested.connect(lambda t=tab: self.close_tab(t))
@@ -1541,7 +1593,6 @@ class MainWindow(QMainWindow):
     def _set_chrome_visible(self, visible):
         self.toolbar.setVisible(visible)
         self.sidebar.setVisible(visible)
-        self.statusBar().setVisible(visible)
         self.loadbar.setVisible(visible)
         if not visible:
             self._docks_before = (self.ai_dock.isVisible(), self.dev_dock.isVisible())
@@ -1813,12 +1864,30 @@ class MainWindow(QMainWindow):
 
     # =========================================================== status
     def flash(self, msg, ms=5000):
-        self.statusBar().showMessage(msg, ms)
+        self._status(msg, ms)
+
+    def _link_hovered(self, url):
+        if url:
+            self._status(url, 3000, link=True)
+        elif self._tip_link:                     # kursor keluar dari tautan; pesan biasa tetap tampil
+            self.status_tip.hide()
+
+    def _status(self, msg, ms, link=False):
+        self._tip_link = link
+        lbl, card = self.status_tip, self.card
+        width = max(120, card.width() // 2)
+        lbl.setText(lbl.fontMetrics().elidedText(msg, Qt.TextElideMode.ElideMiddle, width - 20))
+        lbl.adjustSize()
+        lbl.move(6, card.height() - lbl.height() - 6)
+        lbl.raise_()
+        lbl.show()
+        self._status_timer.start(ms)
 
     def _update_sync_status(self):
         from .config import CLOUD_NAME
+        btn = self._side_btns["sync"]
         if not self.sync.enabled():
-            self.lbl_sync.setVisible(False)
+            btn.setToolTip("Sinkronisasi (belum aktif)")
             return
         mode = self.sync.mode()
         if mode == "cloud":
@@ -1827,19 +1896,36 @@ class MainWindow(QMainWindow):
             label = "server"
         else:
             label = "folder"
-        self.lbl_sync.setText(f"  ☁ {label}  ")
-        self.lbl_sync.setToolTip(f"Tersinkron ke {label} — klik untuk pengaturan sinkronisasi")
-        self.lbl_sync.setVisible(True)
+        btn.setToolTip(f"Sinkronisasi — tersinkron ke {label}")
 
     def update_stats(self):
         tabs = self.tablist.tabs()
         awake = sum(1 for t in tabs if t.state() == "active")
-        self.lbl_tabs.setText(f"{len(tabs)} tab · {awake} aktif · "
-                              f"{len(tabs) - awake} tidur/beku")
-        ram = process_tree_rss_mb()
-        self.lbl_ram.setVisible(ram > 0)
-        self.lbl_ram.setText(f"RAM {ram:.0f} MB")
+        self._stats_tabs = f"{len(tabs)} tab · {awake} aktif · {len(tabs) - awake} tidur/beku"
+        self._show_stats()
+        # pengukuran RAM di thread latar: di thread UI ini membuat jendela tersendat ±0,1 dtk tiap 3 dtk
+        if not self._ram_busy and self.side_tools.isVisible() and not self.isMinimized():
+            self._ram_busy = True
+            threading.Thread(target=self._measure_ram, daemon=True).start()
         self._update_shield()
+
+    def _measure_ram(self):
+        ram = 0.0
+        try:
+            ram = process_tree_rss_mb()
+        finally:
+            try:
+                self._ram_ready.emit(ram)
+            except (RuntimeError, TypeError):    # jendela sudah ditutup
+                pass
+
+    def _show_ram(self, ram):
+        self._ram_busy = False
+        self._stats_ram = f"RAM {ram:.0f} MB" if ram > 0 else ""
+        self._show_stats()
+
+    def _show_stats(self):
+        self.side_tools.setToolTip(" · ".join(x for x in (self._stats_tabs, self._stats_ram) if x))
 
     # =========================================================== riwayat & sesi
     def _load_history(self):
