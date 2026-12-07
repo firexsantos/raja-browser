@@ -157,11 +157,30 @@ class SettingsDialog(QDialog):
                 ("sponsorblock", "Lewati sponsor, promosi, dan ajakan subscribe di YouTube (data SponsorBlock)"),
                 ("cookie_banners", "Tolak / tutup banner persetujuan cookie otomatis"),
                 ("video_speed", "Pengatur kecepatan video di semua situs (tombol S lebih lambat, D lebih cepat, R normal)"),
-                ("video_downloader", "Tombol unduh video di bilah alamat (YouTube, Instagram, TikTok, dan lainnya)")):
+                ("video_downloader", "Tombol unduh video di bilah alamat (YouTube, Instagram, TikTok, dan lainnya)"),
+                ("whatsapp_privacy", "Privasi WhatsApp Web: kaburkan isi chat sampai kursor diarahkan (Alt+X nyala/mati)")):
             cb = QCheckBox(text)
             cb.setChecked(bool(ad.get(key, True)))
             self.addon_boxes[key] = cb
             f.addRow("", cb)
+        # bagian WhatsApp yang dikaburkan
+        from .addons import WA_PARTS
+        wa = d.get("whatsapp_privacy", {})
+        self.wa_boxes = {}
+        for key, (label, default) in WA_PARTS.items():
+            cb = QCheckBox(label)
+            cb.setChecked(bool(wa.get(key, default)))
+            self.wa_boxes[key] = cb
+            f.addRow("      ", cb)
+        self.wa_blur = QSpinBox(minimum=2, maximum=20, suffix=" px")
+        self.wa_blur.setValue(int(wa.get("blur", 7) or 7))
+        f.addRow("      Kekuatan blur", self.wa_blur)
+        wa_on = self.addon_boxes["whatsapp_privacy"]
+        def _wa_enable(v):
+            for w2 in [*self.wa_boxes.values(), self.wa_blur]:
+                w2.setEnabled(v)
+        wa_on.toggled.connect(_wa_enable)
+        _wa_enable(wa_on.isChecked())
         tabs.addTab(w, "Fitur")
 
         # --- Container & AI
@@ -222,6 +241,8 @@ class SettingsDialog(QDialog):
                             lists=[x.strip() for x in self.lists.toPlainText().splitlines() if x.strip()],
                             allowlist=[x.strip() for x in self.allow.toPlainText().splitlines() if x.strip()])
         d.setdefault("addons", {}).update({k: cb.isChecked() for k, cb in self.addon_boxes.items()})
+        d.setdefault("whatsapp_privacy", {}).update({k: cb.isChecked() for k, cb in self.wa_boxes.items()})
+        d["whatsapp_privacy"]["blur"] = self.wa_blur.value()
         d.setdefault("translate", {})["target"] = self.translate.currentData()
         d["privacy"]["user_agent"] = self.ua.currentData()
         d["privacy"]["dns"] = self.dns.currentData()

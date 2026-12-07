@@ -5,6 +5,8 @@
 - sponsorblock    : lewati segmen sponsor/promosi/ajakan subscribe (data dari SponsorBlock API)
 - cookie_banners  : tolak/tutup banner persetujuan cookie otomatis
 - video_speed     : atur kecepatan video di semua situs (S = lebih lambat, D = lebih cepat, R = normal)
+- whatsapp_privacy: kaburkan isi WhatsApp Web (pesan, daftar chat, nama, foto, media) sampai kursor
+                    diarahkan ke atasnya — mirip "Privacy Extension for WhatsApp Web". Alt+X = nyala/mati
 
 Setiap fitur adalah QWebEngineScript yang dipasang ke profil dan bisa dimatikan di Pengaturan → Fitur.
 """
@@ -19,7 +21,14 @@ from PySide6.QtWebEngineCore import QWebEngineScript
 MAIN = QWebEngineScript.ScriptWorldId.MainWorld
 APP = QWebEngineScript.ScriptWorldId.ApplicationWorld
 DEFAULTS = {"youtube_adblock": True, "sponsorblock": True, "cookie_banners": True, "video_speed": True,
-            "video_downloader": True}
+            "video_downloader": True, "whatsapp_privacy": True}
+# bagian WhatsApp Web yang dikaburkan (Pengaturan → Fitur)
+WA_PARTS = {"messages": ("Pesan di dalam chat", True),
+            "previews": ("Pratinjau pesan di daftar chat", True),
+            "names": ("Nama kontak dan grup", False),
+            "photos": ("Foto profil", True),
+            "media": ("Foto, video, dan stiker di chat", True),
+            "input": ("Kolom ketik pesan", False)}
 SB_CATEGORIES = ["sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic"]
 SB_LABELS = {"sponsor": "sponsor", "selfpromo": "promosi", "interaction": "ajakan subscribe", "intro": "intro",
              "outro": "penutup", "preview": "cuplikan", "music_offtopic": "bagian non-musik"}
@@ -233,6 +242,121 @@ VIDEO_SPEED = r"""
 """
 
 
+# ------------------------------------------------------------------ privasi WhatsApp Web
+WHATSAPP_PRIVACY = r"""
+(function(OPT){
+  if (location.hostname !== 'web.whatsapp.com' || window.__rajaWA) return;
+  window.__rajaWA = true;
+  const root = document.documentElement;
+  const KEY = 'raja-wa-privacy';
+  let on = true;
+  try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) {}
+
+  function apply() {
+    root.classList.toggle('raja-wa-on', on);
+    for (const k of Object.keys(OPT.parts)) root.classList.toggle('raja-wa-' + k, !!OPT.parts[k]);
+  }
+
+  // Bagian dikenali dari struktur (peran baris, gelembung pesan, sumber foto), bukan nama class acak.
+  const B = 'filter: blur(' + OPT.blur + 'px) !important; transition: filter .15s ease !important;';
+  const CSS = `
+    html.raja-wa-on.raja-wa-names [data-raja-wa="name"],
+    html.raja-wa-on.raja-wa-previews [data-raja-wa="preview"],
+    html.raja-wa-on.raja-wa-photos [data-raja-wa="photo"],
+    html.raja-wa-on.raja-wa-messages #main .message-in .copyable-text,
+    html.raja-wa-on.raja-wa-messages #main .message-out .copyable-text,
+    html.raja-wa-on.raja-wa-messages #main [data-raja-wa="message"],
+    html.raja-wa-on.raja-wa-media #main [data-raja-wa="media"],
+    html.raja-wa-on.raja-wa-input footer [contenteditable="true"] { ${B} }
+    /* arahkan kursor ke baris chat / gelembung pesan / kolom ketik untuk melihat isinya */
+    html.raja-wa-on [data-raja-wa-row]:hover [data-raja-wa],
+    html.raja-wa-on #main .message-in:hover *, html.raja-wa-on #main .message-out:hover *,
+    html.raja-wa-on #main header:hover [data-raja-wa],
+    html.raja-wa-on [data-raja-wa]:hover,
+    html.raja-wa-on footer [contenteditable="true"]:focus { filter: none !important; }
+    #raja-wa-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 2147483647;
+      background: rgba(20,16,40,.92); color: #fff; padding: 9px 16px; border-radius: 999px;
+      font: 600 13px system-ui, sans-serif; box-shadow: 0 6px 24px #0006; pointer-events: none;
+      transition: opacity .3s; }`;
+
+  function mark(el, kind) { if (el && el.getAttribute('data-raja-wa') !== kind) el.setAttribute('data-raja-wa', kind); }
+
+  function scan() {
+    // daftar chat: teks [title] pertama di tiap baris = nama, sisanya = pratinjau pesan
+    const side = document.getElementById('pane-side');
+    if (side) {
+      for (const row of side.querySelectorAll('[role="listitem"], [role="row"]')) {
+        row.setAttribute('data-raja-wa-row', '');
+        const titled = row.querySelectorAll('span[title]');
+        titled.forEach((sp, i) => mark(sp, i === 0 ? 'name' : 'preview'));
+        // pratinjau tanpa atribut title (mis. "sedang mengetik…", ikon foto + teks)
+        row.querySelectorAll('span[dir="ltr"], span[dir="auto"]').forEach(sp => {
+          if (!sp.closest('[data-raja-wa]') && !sp.querySelector('[data-raja-wa]')) mark(sp, titled.length ? 'preview' : 'name');
+        });
+        row.querySelectorAll('img').forEach(img => mark(img, 'photo'));
+      }
+    }
+    // foto profil di mana pun (server foto profil WhatsApp)
+    document.querySelectorAll('img[src*="pps.whatsapp.net"]').forEach(img => mark(img, 'photo'));
+    const main = document.getElementById('main');
+    if (main) {
+      const head = main.querySelector('header');
+      if (head) {
+        head.querySelectorAll('img').forEach(img => mark(img, 'photo'));
+        head.querySelectorAll('span[dir="auto"]').forEach(sp => mark(sp, 'name'));
+      }
+      for (const msg of main.querySelectorAll('.message-in, .message-out')) {
+        msg.querySelectorAll('img:not([src*="pps.whatsapp.net"]), video, canvas').forEach(m => {
+          // emoji di dalam teks ikut kabur bersama pesan, bukan dianggap media
+          if (m.tagName === 'IMG' && (m.closest('.copyable-text') || (m.naturalWidth && m.naturalWidth <= 72))) return;
+          mark(m, 'media');
+        });
+        // teks di luar .copyable-text (yang sudah dikaburkan lewat CSS) — hindari blur bertumpuk
+        msg.querySelectorAll('span.selectable-text').forEach(t => { if (!t.closest('.copyable-text')) mark(t, 'message'); });
+      }
+    }
+  }
+
+  let queued = false;
+  function queue() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; scan(); }); } }
+
+  function toast(text) {
+    let t = document.getElementById('raja-wa-toast');
+    if (!t) { t = document.createElement('div'); t.id = 'raja-wa-toast'; document.documentElement.appendChild(t); }
+    t.textContent = text; t.style.opacity = '1';
+    clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = '0', 1800);
+  }
+
+  window.__rajaWAToggle = function () {
+    on = !on;
+    try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) {}
+    apply();
+    toast(on ? '🔒 Privasi WhatsApp aktif · Alt+X' : '🔓 Privasi WhatsApp mati · Alt+X');
+  };
+  document.addEventListener('keydown', e => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'x' || e.key === 'X')) {
+      e.preventDefault(); e.stopPropagation(); window.__rajaWAToggle();
+    }
+  }, true);
+
+  (function start() {
+    if (!document.head || !document.body) return setTimeout(start, 50);
+    const st = document.createElement('style'); st.id = 'raja-wa-style'; st.textContent = CSS;
+    document.head.appendChild(st);
+    apply(); scan();
+    new MutationObserver(queue).observe(document.body, {childList: true, subtree: true, attributes: true,
+                                                        attributeFilter: ['src', 'title']});
+  })();
+})(__OPTS__);
+"""
+
+
+def whatsapp_options(config):
+    parts = {k: bool(config.get(f"whatsapp_privacy.{k}", default)) for k, (_label, default) in WA_PARTS.items()}
+    blur = max(2, min(20, int(config.get("whatsapp_privacy.blur", 7) or 7)))
+    return {"parts": parts, "blur": blur}
+
+
 def _script(name, code, world, point, subframes=False):
     s = QWebEngineScript()
     s.setName("raja-addon:" + name)
@@ -261,6 +385,9 @@ def install(profile, config):
         col.insert(_script("cookies", COOKIE_BANNERS, APP, P.DocumentReady, subframes=True))
     if enabled(config, "video_speed"):
         col.insert(_script("speed", VIDEO_SPEED, APP, P.DocumentReady))
+    if enabled(config, "whatsapp_privacy"):
+        code = WHATSAPP_PRIVACY.replace("__OPTS__", json.dumps(whatsapp_options(config)))
+        col.insert(_script("whatsapp", code, APP, P.DocumentReady))
     if config.get("devtools.json_viewer", True):
         from .devtools import json_viewer_script
         col.insert(json_viewer_script())

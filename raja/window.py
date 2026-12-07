@@ -453,6 +453,7 @@ class MainWindow(QMainWindow):
             ("sync", "☁ Sinkronisasi", self.open_sync),
             ("import", "Impor dari Chrome/Firefox…", self.open_import),
             ("clear_data", "🧹 Hapus data penjelajahan…", self.open_clear_data),
+            ("wa_privacy", "🔒 Privasi WhatsApp Web (nyala/mati)", self.toggle_wa_privacy),
             ("-", "", None),
             ("ai_send_page", "🤖 Kirim halaman ke AI", lambda: self.ai_send_page()),
             ("", "Perbarui daftar blokir", lambda: (self.adblocker.maybe_update(force=True),
@@ -591,7 +592,7 @@ class MainWindow(QMainWindow):
         "screenshot_visible": "Screenshot area terlihat", "download_video": "Unduh video",
         "translate": "Terjemahkan halaman (Google)", "translate_ai": "Terjemahkan dengan AI",
         "mini_player": "Video mengambang (mini player)", "split_view": "Split view (berdampingan)",
-        "pin_tab": "Sematkan / lepas tab", "tab_search": "Cari tab", "new_workspace": "Workspace baru",
+        "pin_tab": "Sematkan / lepas tab", "wa_privacy": "Privasi WhatsApp Web (nyala/mati)", "tab_search": "Cari tab", "new_workspace": "Workspace baru",
         "next_workspace": "Workspace berikutnya", "generate_password": "Buat password kuat",
         "sync": "Sinkronisasi", "sync_now": "Sinkronkan sekarang",
         "command_palette": "Command palette", "bookmark_page": "Bookmark halaman ini",
@@ -651,6 +652,7 @@ class MainWindow(QMainWindow):
             "mini_player": lambda: open_mini_player(self, self.current_tab()),
             "split_view": self.toggle_split,
             "pin_tab": lambda: self.toggle_pin(self.current_tab()),
+            "wa_privacy": self.toggle_wa_privacy,
             "tab_search": self.focus_tab_search,
             "new_workspace": self.new_workspace,
             "next_workspace": lambda: self.cycle_workspace(1),
@@ -1120,6 +1122,23 @@ class MainWindow(QMainWindow):
         if vis:
             self.tablist.setCurrentItem(vis[0].item)
             self.tab_search.clear()
+
+    def toggle_wa_privacy(self):
+        """Nyalakan/matikan blur privasi di tab WhatsApp Web (sama dengan Alt+X di halaman)."""
+        from .addons import enabled
+        if not enabled(self.config, "whatsapp_privacy"):
+            self.flash("Privasi WhatsApp Web mati — aktifkan di Pengaturan → Fitur")
+            return
+        tabs = [t for t in self.tablist.tabs() if t.view is not None
+                and t.current_url().host() == "web.whatsapp.com"]
+        cur = self.current_tab()
+        if cur in tabs:
+            tabs = [cur]                     # tab aktif WhatsApp didahulukan
+        if not tabs:
+            self.flash("Buka web.whatsapp.com dulu")
+            return
+        for t in tabs[:1]:
+            t.view.page().runJavaScript("window.__rajaWAToggle && window.__rajaWAToggle()", WORLD)
 
     def toggle_pin(self, tab):
         if tab is None or tab.item is None:

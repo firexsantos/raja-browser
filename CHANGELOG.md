@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (desktop)
+- **Privasi WhatsApp Web** (mirip "Privacy Extension for WhatsApp Web"): pesan, pratinjau di daftar chat, foto
+  profil, serta foto/video/stiker di chat dikaburkan sampai kursor diarahkan ke atasnya. Nama kontak/grup dan
+  kolom ketik bisa ikut dikaburkan. **Alt+X** di WhatsApp Web (atau menu Alat → Privasi WhatsApp Web) untuk
+  menyalakan/mematikan; pilihan bagian dan kekuatan blur ada di Pengaturan → Fitur. Semua berjalan lokal di
+  halaman — tidak ada data yang dikirim ke mana pun.
+
 ## [0.9.15] - 2026-12-07
 
 ### Diubah (desktop)
