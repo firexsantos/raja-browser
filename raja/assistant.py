@@ -15,8 +15,10 @@ import re
 from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QTextCursor
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPlainTextEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
+                               QLineEdit, QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from . import profiles as P
 from .config import DATA_DIR
@@ -295,6 +297,179 @@ class _Input(QPlainTextEdit):
         super().keyPressEvent(e)
 
 
+CHAT_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><style>
+:root { --bg:%(bg)s; --surface:%(surface)s; --surface2:%(surface2)s; --border:%(border)s; --text:%(text)s;
+        --muted:%(muted)s; --accent:%(accent)s; }
+* { box-sizing: border-box; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, "Segoe UI", sans-serif; }
+#log { padding:12px 12px 24px; display:flex; flex-direction:column; gap:10px; }
+.msg { max-width:92%%; animation: pop .18s ease-out; }
+@keyframes pop { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:none; } }
+.user { align-self:flex-end; background:var(--accent); color:#fff; padding:8px 12px; border-radius:16px 16px 4px 16px;
+        white-space:pre-wrap; word-wrap:break-word; }
+.ai { align-self:flex-start; background:var(--surface); border:1px solid var(--border); padding:10px 12px;
+      border-radius:16px 16px 16px 4px; min-width:60px; position:relative; }
+.ai .who { font-size:12px; font-weight:700; color:var(--accent); margin-bottom:4px; }
+.steps { display:flex; flex-direction:column; gap:3px; margin:2px 0 6px; }
+.step { font-size:12.5px; color:var(--muted); display:flex; gap:6px; align-items:flex-start; }
+.step .ic { width:14px; flex:none; text-align:center; }
+.step.run .ic::before { content:""; display:inline-block; width:10px; height:10px; border:2px solid var(--muted);
+       border-top-color:transparent; border-radius:50%%; animation: spin .8s linear infinite; vertical-align:-1px; }
+.step.ok .ic::before { content:"✓"; color:#3fb950; } .step.err .ic::before { content:"✗"; color:#f85149; }
+.step.err .tx { color:#f0a0a0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.note { font-size:12.5px; color:var(--muted); margin:2px 0; }
+.note.warn { color:#e3b341; }
+.body > *:first-child { margin-top:0; } .body > *:last-child { margin-bottom:0; }
+.body p { margin:6px 0; } .body ul, .body ol { margin:6px 0; padding-left:20px; }
+.body code { background:var(--surface2); padding:1px 5px; border-radius:5px; font-size:12.5px; }
+.body pre { background:var(--surface2); padding:8px 10px; border-radius:8px; overflow:auto; }
+.body pre code { background:none; padding:0; }
+.body a { color:var(--accent); }
+.body h1,.body h2,.body h3 { font-size:15px; margin:10px 0 4px; }
+.dots { display:inline-flex; gap:4px; padding:4px 0; }
+.dots i { width:7px; height:7px; border-radius:50%%; background:var(--muted); animation: blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay:.2s; } .dots i:nth-child(3) { animation-delay:.4s; }
+@keyframes blink { 0%%,80%%,100%% { opacity:.25; } 40%% { opacity:1; } }
+.tools { display:flex; gap:6px; margin-top:6px; }
+.tools button { background:none; border:1px solid var(--border); color:var(--muted); border-radius:8px;
+      font-size:12px; padding:2px 8px; cursor:pointer; } .tools button:hover { color:var(--text); }
+.welcome { color:var(--muted); padding:6px 4px; }
+.welcome h3 { color:var(--text); margin:0 0 6px; font-size:16px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.chip { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px;
+        padding:5px 11px; font-size:13px; cursor:pointer; } .chip:hover { border-color:var(--accent); }
+.keybox { border:1px dashed var(--accent); border-radius:10px; padding:8px 10px; color:var(--text); }
+.keybox a { color:var(--accent); cursor:pointer; }
+.err { align-self:stretch; color:#f0a0a0; font-size:13px; border:1px solid #f8514955; border-radius:10px; padding:8px 10px; }
+</style></head><body><div id="log"></div><script>
+const log = document.getElementById('log');
+let cur = null;
+const send = (a, v) => console.log('__raja_chat__ ' + JSON.stringify({a, v}));
+const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const down = () => window.scrollTo(0, document.body.scrollHeight);
+function inline(t) {
+  t = esc(t);
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
+  return t;
+}
+function md(src) {
+  const out = []; const lines = src.replace(/\r/g,'').split('\n'); let i = 0, para = [];
+  const flush = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) { flush(); const code = []; i++; while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+      i++; out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); continue; }
+    let m;
+    if ((m = l.match(/^(#{1,3})\s+(.*)/))) { flush(); out.push('<h3>' + inline(m[2]) + '</h3>'); i++; continue; }
+    if (/^\s*([-*•]|\d+[.)])\s+/.test(l)) { flush(); const ordered = /^\s*\d/.test(l); const items = [];
+      while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*•]|\d+[.)])\s+/, ''));
+      out.push((ordered ? '<ol>' : '<ul>') + items.map(x => '<li>' + inline(x) + '</li>').join('') + (ordered ? '</ol>' : '</ul>')); continue; }
+    if (!l.trim()) { flush(); i++; continue; }
+    para.push(l); i++;
+  }
+  flush(); return out.join('');
+}
+function el(cls, html) { const d = document.createElement('div'); d.className = cls; if (html != null) d.innerHTML = html; return d; }
+window.chat = {
+  reset(needKey) {
+    log.innerHTML = ''; cur = null;
+    const w = el('welcome', '<h3>Asisten Raja</h3>Saya bisa menjalankan perintah di browser ini: membuka & menutup tab, '
+      + 'mencari, membaca dan meringkas halaman, sampai mengisi formulir. Tindakan berisiko (kirim, beli, hapus) '
+      + 'selalu meminta izin Anda dulu, dan kolom kata sandi tidak pernah saya isi.');
+    const chips = el('chips');
+    [['📝 Ringkas halaman ini', 'Ringkas halaman ini'], ['🔎 Cari resep rendang di tab baru', 'Cari resep rendang di tab baru'],
+     ['🗂 Tab apa saja yang terbuka?', 'Tab apa saja yang sedang terbuka?'], ['🧾 Isi formulir di halaman ini…', '@fill:Isi formulir di halaman ini dengan: ']]
+      .forEach(([label, cmd]) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label;
+        b.onclick = () => send(cmd.startsWith('@fill:') ? 'fill' : 'send', cmd.replace('@fill:', '')); chips.appendChild(b); });
+    w.appendChild(chips);
+    if (needKey) { const k = el('keybox', 'Belum ada kunci API. <a>Atur penyedia &amp; kunci API</a> (mis. DeepSeek atau Gemini) untuk mulai.');
+      k.querySelector('a').onclick = () => send('settings'); w.appendChild(k); }
+    log.appendChild(w);
+  },
+  hideKey() { document.querySelectorAll('.keybox').forEach(k => k.remove()); },
+  user(text) { const d = el('msg user'); d.textContent = text; log.appendChild(d); down(); },
+  begin() {
+    cur = el('msg ai', '<div class="who">Asisten</div><div class="steps"></div><div class="body"></div><span class="dots"><i></i><i></i><i></i></span>');
+    cur._md = ''; log.appendChild(cur); down();
+  },
+  delta(t) { if (!cur) this.begin(); cur._md += t; cur.querySelector('.body').innerHTML = md(cur._md); down(); },
+  gap() { if (cur && cur._md && !cur._md.endsWith('\n\n')) cur._md += '\n\n'; },
+  step(id, text) { if (!cur) this.begin(); const s = el('step run', '<span class="ic"></span><span class="tx"></span>');
+    s.dataset.id = id; s.querySelector('.tx').textContent = text; cur.querySelector('.steps').appendChild(s); down(); },
+  stepDone(id, ok, err) { const s = log.querySelector('.step[data-id="' + id + '"]'); if (!s) return;
+    s.classList.remove('run'); s.classList.add(ok ? 'ok' : 'err'); if (!ok && err) s.querySelector('.tx').textContent += ' — ' + err; },
+  note(text, warn) { if (!cur) this.begin(); const n = el('note' + (warn ? ' warn' : '')); n.textContent = text;
+    cur.querySelector('.steps').appendChild(n); down(); },
+  end() {
+    if (!cur) return; const c = cur; cur = null;
+    c.querySelector('.dots')?.remove();
+    c.querySelectorAll('.step.run').forEach(s => { s.classList.remove('run'); s.classList.add('ok'); });
+    if (!c._md && !c.querySelector('.steps').children.length) c.querySelector('.body').innerHTML = '<p>(tidak ada jawaban)</p>';
+    if (c._md) { const t = el('tools'); const b = document.createElement('button'); b.textContent = 'Salin';
+      b.onclick = () => { send('copy', c._md); b.textContent = 'Tersalin ✓'; setTimeout(() => b.textContent = 'Salin', 1500); };
+      t.appendChild(b); c.appendChild(t); }
+    down();
+  },
+  error(text) { this.end(); const d = el('err'); d.textContent = '⚠ ' + text; log.appendChild(d); down(); },
+};
+document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (a) { e.preventDefault(); send('open', a.href); } });
+</script></body></html>"""
+
+
+class _ChatPage(QWebEnginePage):
+    def __init__(self, profile, owner):
+        super().__init__(profile, owner)
+        self.owner = owner
+
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        if message.startswith("__raja_chat__ "):
+            try:
+                d = json.loads(message.split(" ", 1)[1])
+            except ValueError:
+                return
+            self.owner.on_chat_event(d.get("a"), d.get("v"))
+
+    def acceptNavigationRequest(self, url, nav_type, is_main):
+        # halaman chat tidak boleh pindah ke mana pun; tautan dibuka di tab browser
+        return nav_type == QWebEnginePage.NavigationType.NavigationTypeTyped or url.scheme() == "about" \
+            or url.toString().startswith("data:")
+
+
+class ChatView(QWebEngineView):
+    """Tampilan chat HTML (gelembung, streaming, langkah ⏳/✓, tombol salin)."""
+
+    def __init__(self, widget):
+        super().__init__()
+        self.widget = widget
+        self._profile = QWebEngineProfile(self)          # off-the-record, terpisah dari profil pengguna
+        self.setPage(_ChatPage(self._profile, widget))
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self._ready = False
+        self._queue = []
+        self.loadFinished.connect(self._loaded)
+        c = dict(bg="#18191d", surface="#222329", surface2="#2a2b33", border="#33343d", text="#e7e7ea",
+                 muted="#9a9ba6", accent="#7c5cff")
+        c.update({k: v for k, v in (getattr(widget.browser, "palette_colors", {}) or {}).items() if k in c})
+        self.setHtml(CHAT_HTML % c, QUrl("about:blank"))
+
+    def _loaded(self, ok):
+        self._ready = True
+        q, self._queue = self._queue, []
+        for js in q:
+            self.page().runJavaScript(js)
+
+    def call(self, fn, *args):
+        js = f"chat.{fn}({', '.join(json.dumps(a, ensure_ascii=False) for a in args)})"
+        if self._ready:
+            self.page().runJavaScript(js)
+        else:
+            self._queue.append(js)
+
+
 class AssistantWidget(QWidget):
     def __init__(self, browser):
         super().__init__()
@@ -304,14 +479,14 @@ class AssistantWidget(QWidget):
         self._busy = False
         self._steps = 0
         self._gen = 0                     # naik setiap Stop/reset → callback lama diabaikan
+        self._step_id = 0
+        self._cur_step = None
         self.messages = []
-        self.entries = []
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setContentsMargins(0, 0, 0, 8)
         lay.setSpacing(6)
-        self.log = QTextBrowser(openExternalLinks=False, openLinks=False)
-        self.log.anchorClicked.connect(self._link)
-        lay.addWidget(self.log, 1)
+        self.chat = ChatView(self)
+        lay.addWidget(self.chat, 1)
         # bilah izin untuk tindakan berisiko (Izinkan / Tolak)
         self.confirm_bar = QWidget(objectName="aiconfirm")
         cb = QHBoxLayout(self.confirm_bar)
@@ -327,7 +502,26 @@ class AssistantWidget(QWidget):
         self.confirm_bar.setStyleSheet("QWidget#aiconfirm { border: 1px solid #7c5cff; border-radius: 8px; }")
         self.confirm_bar.hide()
         self._pending_confirm = None
-        lay.addWidget(self.confirm_bar)
+        wrap = QVBoxLayout()
+        wrap.setContentsMargins(8, 0, 8, 0)
+        wrap.addWidget(self.confirm_bar)
+        # saran cepat
+        chips = QHBoxLayout()
+        chips.setSpacing(4)
+        for label, cmd, auto in (("📝 Ringkas", "Ringkas halaman ini", True),
+                                 ("🧾 Isi formulir…", "Isi formulir di halaman ini dengan: ", False),
+                                 ("🔎 Cari…", "Cari di tab baru: ", False),
+                                 ("📑 Rapikan tab", "Tutup tab yang duplikat (alamat sama), sisakan satu", True)):
+            b = QToolButton(text=label, objectName="aichip", autoRaise=True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _c=False, t=cmd, a=auto: self.quick(t, a))
+            chips.addWidget(b)
+        chips.addStretch(1)
+        self.btn_new = QToolButton(text="＋ Chat baru", objectName="aichip", autoRaise=True,
+                                   toolTip="Mulai percakapan baru")
+        self.btn_new.clicked.connect(self.reset)
+        chips.addWidget(self.btn_new)
+        wrap.addLayout(chips)
         row = QHBoxLayout()
         self.input = _Input(self.submit)
         row.addWidget(self.input, 1)
@@ -340,75 +534,53 @@ class AssistantWidget(QWidget):
         col.addWidget(self.btn_send)
         col.addWidget(btn_set)
         row.addLayout(col)
-        lay.addLayout(row)
+        wrap.addLayout(row)
+        lay.addLayout(wrap)
+        self.setStyleSheet("QToolButton#aichip { padding: 3px 8px; border-radius: 10px; font-size: 12px; }")
         self.reset()
 
     # ------------------------------------------------------------ tampilan
-    def _colors(self):
-        return getattr(self.browser, "palette_colors", {}) or {}
+    def on_chat_event(self, action, value):
+        if action == "send" and value:
+            self.quick(value, True)
+        elif action == "fill" and value:
+            self.quick(value, False)
+        elif action == "settings":
+            self.open_settings()
+        elif action == "copy":
+            from PySide6.QtWidgets import QApplication
+            QApplication.clipboard().setText(value or "")
+        elif action == "open" and value:
+            u = QUrl(value)
+            if u.scheme() in ("http", "https"):
+                self.browser.new_tab(u)
 
-    def _esc(self, text):
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-
-    def _md(self, text):
-        from PySide6.QtGui import QTextDocument
-        doc = QTextDocument()
-        doc.setMarkdown(text)
-        html = doc.toHtml()
-        m = re.search(r"<body[^>]*>(.*)</body>", html, re.S)
-        return m.group(1) if m else self._esc(text)
-
-    def _render(self):
-        c = self._colors()
-        acc, muted = c.get("accent", "#7c5cff"), c.get("muted", "gray")
-        parts = []
-        for kind, text in self.entries:
-            if kind == "intro":
-                parts.append(f'<p style="color:{muted}">{text}</p>')
-            elif kind == "user":
-                parts.append(f'<p style="margin-top:14px"><b style="color:{acc}">Anda</b><br>{self._esc(text)}</p>')
-            elif kind == "ai":
-                parts.append(f'<p style="margin-top:14px; margin-bottom:0"><b style="color:{acc}">Asisten</b></p>'
-                             + self._md(text))
-            elif kind == "note":
-                parts.append(f'<p style="color:{muted}; margin:2px 0">{self._esc(text)}</p>')
-            else:
-                parts.append(f"<p>{text}</p>")
-        self.log.setHtml("".join(parts))
-        self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
-
-    def _add(self, kind, text):
-        self.entries.append((kind, text))
-        self._render()
+    def quick(self, text, auto):
+        if self._busy:
+            return
+        self.input.setPlainText(text)
+        self.input.moveCursor(QTextCursor.MoveOperation.End)
+        if auto:
+            self.submit()
+        else:
+            self.input.setFocus()
 
     def _say_user(self, text):
-        self._add("user", text)
-
-    def _say_ai(self, text):
-        self._add("ai", text)
+        self.chat.call("user", text)
 
     def _note(self, text):
-        self._add("note", text)
-
-    def _link(self, url):
-        if url.toString() == "raja:settings":
-            self.open_settings()
+        """Langkah alat ("→ …") tampil sebagai baris ⏳ yang berubah ✓/✗; selain itu catatan biasa."""
+        if text.startswith("→ "):
+            self._step_id += 1
+            self._cur_step = self._step_id
+            self.chat.call("step", self._step_id, text[2:])
         else:
-            self.browser.new_tab(url)
+            self.chat.call("note", text, text.startswith(("⚠", "✗")))
 
     def reset(self):
         self.stop(silent=True)
         self.messages = [{"role": "system", "content": SYSTEM}]
-        self.entries = [("intro", "Asisten Raja menjalankan perintah browser untuk Anda, misalnya:<br>"
-                                  "• buka tab baru ke google.com<br>• cari resep rendang di tab baru<br>"
-                                  "• tutup semua tab YouTube<br>• ringkas halaman ini<br>"
-                                  "• isi formulir ini: nama Budi, email budi@contoh.com<br><br>"
-                                  "Tindakan berisiko (kirim, beli, hapus, dll.) selalu meminta izin Anda dulu. "
-                                  "Kolom kata sandi tidak pernah diisi asisten.")]
-        if not load_key():
-            self.entries.append(("html", 'Belum ada kunci API. <a href="raja:settings">Atur penyedia &amp; kunci '
-                                         'API</a> (mis. DeepSeek atau Gemini) untuk mulai.'))
-        self._render()
+        self.chat.call("reset", not load_key())
 
     def reload(self):                     # dipakai tombol "Muat ulang" di bilah panel AI
         self.reset()
@@ -425,8 +597,8 @@ class AssistantWidget(QWidget):
 
     def open_settings(self):
         SettingsDialog(self.browser, self).exec()
-        self.entries = [e for e in self.entries if e[0] != "html"]
-        self._render()
+        if load_key():
+            self.chat.call("hideKey")
         self.input.setFocus()
 
     # ------------------------------------------------------------ alur percakapan
@@ -448,10 +620,10 @@ class AssistantWidget(QWidget):
         self._say_user(text)
         if len(self.messages) > 60:       # riwayat terlalu panjang: mulai ulang dengan ringkas
             self.messages = [{"role": "system", "content": SYSTEM}]
-            self._note("(riwayat percakapan lama dihapus agar tetap ringan)")
         self.messages.append({"role": "user", "content": text})
         self._steps = 0
         self._set_busy(True)
+        self.chat.call("begin")
         self._call_api()
 
     def _set_busy(self, busy):
@@ -472,6 +644,13 @@ class AssistantWidget(QWidget):
         if cb:
             cb(ok)
 
+    def _finish(self, error=None):
+        if error:
+            self.chat.call("error", error)
+        else:
+            self.chat.call("end")
+        self._set_busy(False)
+
     def stop(self, silent=False):
         if self._pending_confirm:
             self._pending_confirm = None
@@ -486,62 +665,116 @@ class AssistantWidget(QWidget):
             # buang tool_calls yang belum dijawab supaya percakapan tetap valid untuk API
             while self.messages and self.messages[-1]["role"] != "user" and self.messages[-1].get("tool_calls"):
                 self.messages.pop()
+            self.chat.call("end")
         self._set_busy(False)
 
     def _call_api(self):
         cfg = self.browser.config
         base = (cfg.get("assistant.base_url") or PRESETS["DeepSeek"][0]).rstrip("/")
         body = {"model": cfg.get("assistant.model") or PRESETS["DeepSeek"][1], "messages": self.messages,
-                "tools": TOOLS, "temperature": 0.2}
+                "tools": TOOLS, "temperature": 0.2, "stream": True}
         req = QNetworkRequest(QUrl(base + "/chat/completions"))
         req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
         req.setRawHeader(b"Authorization", f"Bearer {load_key()}".encode())
-        req.setTransferTimeout(90000)
+        req.setRawHeader(b"Accept", b"text/event-stream, application/json")
+        req.setTransferTimeout(120000)
         gen = self._gen
+        self._buf = b""
+        self._raw = b""
+        self._sse = False
+        self._acc_text = ""
+        self._acc_calls = {}
+        self.chat.call("gap")
         self._reply = self.nam.post(req, QByteArray(json.dumps(body).encode()))
+        self._reply.readyRead.connect(lambda r=self._reply, g=gen: self._on_data(r, g))
         self._reply.finished.connect(lambda r=self._reply, g=gen: self._on_reply(r, g))
+
+    def _on_data(self, reply, gen):
+        if gen != self._gen:
+            return
+        chunk = bytes(reply.readAll())
+        self._raw += chunk
+        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        if status and int(status) >= 400:
+            return
+        self._buf += chunk
+        while b"\n" in self._buf:
+            line, self._buf = self._buf.split(b"\n", 1)
+            line = line.strip()
+            if not line.startswith(b"data:"):
+                continue
+            self._sse = True
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                continue
+            try:
+                delta = json.loads(data)["choices"][0].get("delta") or {}
+            except (ValueError, KeyError, IndexError, TypeError):
+                continue
+            text = delta.get("content")
+            if text:
+                self._acc_text += text
+                self.chat.call("delta", text)
+            for tc in delta.get("tool_calls") or []:
+                slot = self._acc_calls.setdefault(tc.get("index", len(self._acc_calls)),
+                                                  {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if tc.get("id"):
+                    slot["id"] = tc["id"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    slot["function"]["name"] += fn["name"]
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += fn["arguments"]
 
     def _on_reply(self, reply, gen):
         reply.deleteLater()
         if gen != self._gen:
             return
         self._reply = None
-        raw = bytes(reply.readAll())
+        raw = self._raw + bytes(reply.readAll())
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         if reply.error() != QNetworkReply.NetworkError.NoError:
             msg = ""
             try:
-                msg = json.loads(raw).get("error", {}).get("message", "")
+                err = json.loads(raw)
+                err = err[0] if isinstance(err, list) and err else err
+                msg = (err.get("error") or {}).get("message", "") if isinstance(err, dict) else ""
             except (ValueError, AttributeError):
                 msg = raw[:300].decode(errors="replace")
             hint = " — periksa kunci API di Atur." if status in (401, 403) else (
-                " — saldo/kuota habis?" if status == 402 else "")
-            self._note(f"⚠ Gagal menghubungi API ({status or reply.errorString()}): {msg or reply.errorString()}{hint}")
-            self.messages.pop() if self.messages and self.messages[-1]["role"] == "user" else None
-            self._set_busy(False)
+                " — saldo/kuota habis?" if status == 402 else (" — terlalu banyak permintaan, tunggu sebentar."
+                                                               if status == 429 else ""))
+            if self.messages and self.messages[-1]["role"] == "user":
+                self.messages.pop()
+            self._finish(f"Gagal menghubungi API ({status or reply.errorString()}): "
+                         f"{msg or reply.errorString()}{hint}")
             return
-        try:
-            msg = json.loads(raw)["choices"][0]["message"]
-        except (ValueError, KeyError, IndexError, TypeError):
-            self._note("⚠ Jawaban API tidak dikenali.")
-            self._set_busy(False)
-            return
-        clean = {"role": "assistant", "content": msg.get("content") or ""}
-        calls = msg.get("tool_calls") or []
+        if self._sse:
+            text = self._acc_text
+            calls = [self._acc_calls[k] for k in sorted(self._acc_calls)]
+        else:                              # penyedia tanpa streaming → jawaban JSON biasa
+            try:
+                msg = json.loads(raw)["choices"][0]["message"]
+            except (ValueError, KeyError, IndexError, TypeError):
+                self._finish("Jawaban API tidak dikenali.")
+                return
+            text = msg.get("content") or ""
+            calls = msg.get("tool_calls") or []
+            if text:
+                self.chat.call("delta", text)
+        clean = {"role": "assistant", "content": text}
         if calls:
             clean["tool_calls"] = calls
         self.messages.append(clean)
         if not calls:
-            self._say_ai(clean["content"] or "(tidak ada jawaban)")
-            self._set_busy(False)
+            self._finish()
             return
         self._steps += 1
         if self._steps > MAX_STEPS:
-            self._note("⚠ Terlalu banyak langkah — dihentikan. Coba perintah yang lebih spesifik.")
             for c in calls:
                 self.messages.append({"role": "tool", "tool_call_id": c.get("id", ""),
                                       "content": json.dumps({"error": "batas langkah tercapai"})})
-            self._set_busy(False)
+            self._finish("Terlalu banyak langkah — dihentikan. Coba perintah yang lebih spesifik.")
             return
         self._run_calls(list(calls), gen)
 
@@ -559,9 +792,17 @@ class AssistantWidget(QWidget):
         except ValueError:
             args = {}
 
+        self._cur_step = None
+
         def done(result):
             if gen != self._gen:
                 return
+            err = result.get("error") if isinstance(result, dict) else None
+            if self._cur_step is not None:
+                self.chat.call("stepDone", self._cur_step, not err, err or "")
+                self._cur_step = None
+            elif err:
+                self.chat.call("note", f"✗ {name.replace('_', ' ')}: {err}", True)
             self.messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
                                   "content": json.dumps(result, ensure_ascii=False)})
             # beri halaman waktu sebentar sebelum langkah berikutnya

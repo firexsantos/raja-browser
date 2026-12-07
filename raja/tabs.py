@@ -80,7 +80,14 @@ class QuietPage(QWebEnginePage):
     """Halaman tanpa spam log console JavaScript di terminal."""
 
     def javaScriptConsoleMessage(self, level, message, line, source):
-        pass
+        # tombol "Putar di Pemutar Raja" (lihat extplayer.H264_FALLBACK) mengirim pesan khusus
+        handler = getattr(self, "ext_play", None)
+        if handler and message.startswith("__raja_extplay__ "):
+            from .extplayer import host_allowed
+            target = QUrl(message.split(" ", 1)[1].strip())
+            if host_allowed(self.url().host()) and target.scheme() in ("http", "https") \
+                    and host_allowed(target.host()):
+                handler(target.toString())
 
 
 class BrowserView(QWebEngineView):
@@ -88,6 +95,7 @@ class BrowserView(QWebEngineView):
         super().__init__()
         self.tab = tab
         self.setPage(QuietPage(profile, self))
+        self.page().ext_play = lambda url: tab.browser.play_external(url, tab)
         insp = self.page().action(QWebEnginePage.WebAction.InspectElement)
         insp.triggered.connect(lambda: tab.browser.inspect(tab))
 

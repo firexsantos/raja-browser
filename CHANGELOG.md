@@ -2,6 +2,22 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (desktop)
+- **Video Instagram/Facebook/Threads gagal diputar** ("Maaf, kami mengalami kesulitan memutar video ini"):
+  mesin Qt WebEngine dari PyPI tidak menyertakan codec H.264/AAC (lisensi paten), sedangkan banyak video di situs
+  itu hanya tersedia dalam H.264. Kini muncul tombol **▶ Putar di Pemutar Raja** di atas video yang gagal: video
+  diambil lewat yt-dlp (memakai login Anda di Raja bila perlu) dan diputar di jendela pemutar bawaan yang
+  mendukung H.264 (bisa selalu-di-atas, Spasi = jeda, ←/→ = mundur/maju 5 detik). Juga tersedia di menu ☰ dan
+  palet perintah: "Putar video di Pemutar Raja".
+
+### Diubah (desktop)
+- **Chat Asisten Raja lebih interaktif**: gelembung chat, jawaban muncul bertahap saat diketik (streaming),
+  indikator "sedang berpikir", setiap langkah tampil dengan status ⏳ → ✓/✗, tombol **Salin** pada jawaban,
+  saran cepat (Ringkas, Isi formulir, Cari, Rapikan tab), tombol **＋ Chat baru**, dan tautan di jawaban bisa
+  diklik untuk dibuka di tab baru.
+
 ## [0.9.22] - 2026-12-07
 
 ### Ditambahkan (desktop)

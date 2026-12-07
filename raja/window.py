@@ -462,6 +462,7 @@ class MainWindow(QMainWindow):
             ("screenshot", "📸 Ambil screenshot (pilih area)…", lambda: screenshot.start(self, self.current_tab())),
             ("screenshot_full", "📸 Screenshot seluruh halaman", lambda: capture.screenshot_full(self, self.current_tab())),
             ("download_video", "🎬 Unduh video…", lambda: self.download_video()),
+            ("play_external", "▶ Putar video di Pemutar Raja", lambda: self.play_external()),
             ("-", "", None),
             ("zoom_in", "Perbesar", lambda: self.zoom(0.1)),
             ("zoom_out", "Perkecil", lambda: self.zoom(-0.1)),
@@ -669,7 +670,7 @@ class MainWindow(QMainWindow):
         "toggle_cache": "Matikan/nyalakan cache HTTP", "history": "Riwayat",
         "clear_data": "Hapus data penjelajahan", "save_pdf": "Simpan sebagai PDF", "print": "Cetak",
         "screenshot": "Ambil screenshot (pilih area)", "screenshot_full": "Screenshot seluruh halaman",
-        "screenshot_visible": "Screenshot area terlihat", "download_video": "Unduh video",
+        "screenshot_visible": "Screenshot area terlihat", "download_video": "Unduh video", "play_external": "Putar video di Pemutar Raja",
         "translate": "Terjemahkan halaman (Google)", "translate_ai": "Terjemahkan dengan AI",
         "mini_player": "Video mengambang (mini player)", "split_view": "Split view (berdampingan)",
         "pin_tab": "Sematkan / lepas tab", "wa_privacy": "Privasi WhatsApp Web (nyala/mati)", "tab_search": "Cari tab", "new_workspace": "Workspace baru",
@@ -726,6 +727,7 @@ class MainWindow(QMainWindow):
             "screenshot": lambda: screenshot.start(self, self.current_tab()),
             "screenshot_full": lambda: capture.screenshot_full(self, self.current_tab()),
             "download_video": lambda: self.download_video(),
+            "play_external": lambda: self.play_external(),
             "screenshot_visible": lambda: capture.screenshot_visible(self, self.current_tab()),
             "translate": lambda: self.translate_page(),
             "translate_ai": lambda: self.translate_page(ai=True),
@@ -1060,6 +1062,19 @@ class MainWindow(QMainWindow):
         tab.view.page().runJavaScript(
             "!![...document.querySelectorAll('video')].find(v => v.currentSrc && !v.currentSrc.startsWith('blob:') "
             "|| v.clientWidth > 200)", 0, got)
+
+    def play_external(self, url=None, tab=None):
+        """Putar video di Pemutar Raja (QtMultimedia) — untuk video H.264 yang gagal di mesin browser."""
+        tab = tab or self.current_tab()
+        if url is None:
+            if tab is None:
+                return
+            url = tab.current_url().toString()
+        if not url.startswith(("http://", "https://")):
+            self.flash("Buka halaman video terlebih dahulu")
+            return
+        from .extplayer import open_player
+        open_player(self, url, self.profiles.get(tab.container if tab else P.DEFAULT))
 
     def download_video(self, url=None):
         tab = self.current_tab()

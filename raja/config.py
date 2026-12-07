@@ -101,7 +101,7 @@ DEFAULTS = {
                   "suggest_related": False},
     "devtools": {"dock": "bottom", "json_viewer": True},
     "addons": {"youtube_adblock": True, "sponsorblock": True, "cookie_banners": True, "video_speed": True,
-               "video_downloader": True, "whatsapp_privacy": True},
+               "video_downloader": True, "whatsapp_privacy": True, "h264_fallback": True},
     "whatsapp_privacy": {"messages": True, "previews": True, "names": False, "photos": True, "media": True,
                          "input": False, "blur": 7},
     "workspaces": {"list": ["Umum"], "current": "Umum", "always_show": False},

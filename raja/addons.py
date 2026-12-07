@@ -21,7 +21,7 @@ from PySide6.QtWebEngineCore import QWebEngineScript
 MAIN = QWebEngineScript.ScriptWorldId.MainWorld
 APP = QWebEngineScript.ScriptWorldId.ApplicationWorld
 DEFAULTS = {"youtube_adblock": True, "sponsorblock": True, "cookie_banners": True, "video_speed": True,
-            "video_downloader": True, "whatsapp_privacy": True}
+            "video_downloader": True, "whatsapp_privacy": True, "h264_fallback": True}
 # bagian WhatsApp Web yang dikaburkan (Pengaturan → Fitur)
 WA_PARTS = {"messages": ("Pesan di dalam chat", True),
             "previews": ("Pratinjau pesan di daftar chat", True),
@@ -388,6 +388,9 @@ def install(profile, config):
     if enabled(config, "whatsapp_privacy"):
         code = WHATSAPP_PRIVACY.replace("__OPTS__", json.dumps(whatsapp_options(config)))
         col.insert(_script("whatsapp", code, APP, P.DocumentReady))
+    if enabled(config, "h264_fallback"):
+        from .extplayer import H264_FALLBACK
+        col.insert(_script("h264", H264_FALLBACK, APP, P.DocumentReady))
     if config.get("devtools.json_viewer", True):
         from .devtools import json_viewer_script
         col.insert(json_viewer_script())
