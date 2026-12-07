@@ -2,6 +2,13 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diperbaiki (desktop)
+- **Hasil screenshot tampak pecah di editor**: gambar latar kanvas diskalakan dengan mode cepat (nearest-neighbor)
+  dan, pada skala layar pecahan (mis. 125% di Wayland), selalu diperbesar 1,25×. Kini diskalakan halus dan
+  ditampilkan maksimal 1:1 piksel layar. File yang disimpan/disalin tetap beresolusi penuh.
+
 ## [0.9.17] - 2026-12-07
 
 ### Diperbaiki (desktop)

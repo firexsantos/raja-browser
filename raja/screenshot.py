@@ -373,6 +373,8 @@ class AnnotationEditor(QDialog):
         self.browser, self.title = browser, title
         self.setWindowTitle("Screenshot — Raja Browser")
         img = QImage(image)
+        # gambar berisi piksel fisik layar (mis. 1.25× di Wayland 125%); editor menampilkannya maksimal 1:1
+        # piksel fisik (lihat showEvent) agar tidak diperbesar & kabur
         img.setDevicePixelRatio(1.0)
         self.base = img
         self.tool, self.color, self.width_name, self.counter = "arrow", COLORS[0], "Sedang", 0
@@ -380,6 +382,8 @@ class AnnotationEditor(QDialog):
         self.undo = QUndoStack(self)
         self.scene = QGraphicsScene(self)
         self.base_item = QGraphicsPixmapItem(QPixmap.fromImage(img))
+        # bawaan QGraphicsPixmapItem = FastTransformation (nearest-neighbor) → huruf pecah saat diskalakan
+        self.base_item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self.base_item.setZValue(-10)
         self.scene.addItem(self.base_item)
         self.scene.setSceneRect(QRectF(0, 0, img.width(), img.height()).adjusted(-40, -40, 40, 40))
@@ -464,8 +468,10 @@ class AnnotationEditor(QDialog):
     def showEvent(self, e):
         super().showEvent(e)
         self.canvas.fitInView(self.base_item, Qt.AspectRatioMode.KeepAspectRatio)
-        if self.canvas.transform().m11() > 1:
+        native = 1.0 / self.canvas.devicePixelRatioF()   # 1 piksel gambar = 1 piksel fisik layar
+        if self.canvas.transform().m11() > native:
             self.canvas.resetTransform()
+            self.canvas.scale(native, native)
 
     def keyPressEvent(self, e):
         focus = self.scene.focusItem()
@@ -521,6 +527,7 @@ class AnnotationEditor(QDialog):
         big = small.scaled(r.width(), r.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
                            Qt.TransformationMode.FastTransformation)
         item = QGraphicsPixmapItem(QPixmap.fromImage(big))
+        item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         item.setPos(r.topLeft())
         item.setZValue(0)
         return item
