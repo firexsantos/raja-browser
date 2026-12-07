@@ -2,6 +2,16 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (desktop)
+- **6 ikon baru di dasar sidebar**: Unduhan, Screenshot, Split view, Privasi WhatsApp Web, Tab privat, Unduh video.
+  Tampil 6 kolom × 2 baris bila sidebar cukup lebar, 3 kolom × 4 baris bila sempit.
+
+### Diperbaiki (desktop)
+- **Tab tidak bisa diseret ke bookmark bar**: kini tab (termasuk tab sematan) dan tautan dari halaman bisa
+  dijatuhkan ke bookmark bar untuk langsung jadi bookmark, dengan judul tab sebagai namanya.
+
 ## [0.9.18] - 2026-12-07
 
 ### Diperbaiki (desktop)

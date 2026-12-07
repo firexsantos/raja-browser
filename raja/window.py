@@ -334,22 +334,26 @@ class MainWindow(QMainWindow):
         self.side_layout.addWidget(self.tablist, 1)
         # alat di dasar sidebar (ala Firefox): pengganti bilah status
         self.side_tools = QWidget(objectName="sidetools")
-        grid = QGridLayout(self.side_tools)
-        grid.setContentsMargins(2, 6, 2, 0)
-        grid.setSpacing(2)
+        self._side_grid = QGridLayout(self.side_tools)
+        self._side_grid.setContentsMargins(2, 6, 2, 0)
+        self._side_grid.setSpacing(2)
         self._side_btns = {}
-        for i, (key, icon_name, tip) in enumerate((
+        for key, icon_name, tip in (
                 ("sync", "devices", "Sinkronisasi"), ("passwords", "key", "Kata sandi"),
-                ("settings", "settings", "Pengaturan"), ("bookmarks", "star", "Bookmark"),
-                ("ai_panel", "sparkles", "Panel AI"), ("history", "clock", "Riwayat"))):
+                ("settings", "settings", "Pengaturan"), ("downloads", "download", "Unduhan"),
+                ("screenshot", "camera", "Screenshot"), ("split_view", "columns", "Split view"),
+                ("bookmarks", "star", "Bookmark"), ("ai_panel", "sparkles", "Panel AI"),
+                ("history", "clock", "Riwayat"), ("wa_privacy", "eye-off", "Privasi WhatsApp Web (Alt+X)"),
+                ("new_private_tab", "incognito", "Tab privat"), ("download_video", "film", "Unduh video")):
             b = QToolButton(objectName="sidetool", toolTip=tip, autoRaise=True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setProperty("icon_name", icon_name)
             b.clicked.connect(lambda _c=False, k=key: self.commands()[k][1]())
             self._icon_buttons.append(b)
             self._side_btns[key] = b
-            grid.addWidget(b, i // 3, i % 3, Qt.AlignmentFlag.AlignLeft)
-        grid.setColumnStretch(3, 1)
+        self._side_cols = 0
+        self.side_tools.installEventFilter(self)
+        self._layout_side_tools()
         self.side_layout.addWidget(self.side_tools)
 
         # halaman web tampil sebagai "kartu" dengan tepi membulat
@@ -597,6 +601,29 @@ class MainWindow(QMainWindow):
             if name:
                 b.setIcon(icons.icon(name, self.palette_colors["text"]))
                 b.setIconSize(QSize(16, 16) if b.objectName() == "inbox" else ICON_SIZE)
+
+    def eventFilter(self, obj, ev):
+        if obj is getattr(self, "side_tools", None) and ev.type() == ev.Type.Resize:
+            self._layout_side_tools()
+        return super().eventFilter(obj, ev)
+
+    def _layout_side_tools(self):
+        """Susun ikon alat sidebar: 6 kolom × 2 baris bila muat, selain itu 3 kolom × 4 baris."""
+        btns = list(self._side_btns.values())
+        bw, sp = max(b.sizeHint().width() for b in btns), self._side_grid.spacing()
+        m = self._side_grid.contentsMargins()
+        cols = 6 if self.side_tools.width() >= bw * 6 + sp * 5 + m.left() + m.right() else 3
+        if cols == self._side_cols:
+            return
+        self._side_cols = cols
+        for b in btns:
+            self._side_grid.removeWidget(b)
+        # urutan dibuat agar baris pertama 6-kolom = dua baris pertama 3-kolom (ikon utama tetap di atas)
+        order = btns if cols == 6 else [btns[i] for i in (0, 1, 2, 6, 7, 8, 3, 4, 5, 9, 10, 11)]
+        for i, b in enumerate(order):
+            self._side_grid.addWidget(b, i // cols, i % cols, Qt.AlignmentFlag.AlignLeft)
+        for c in range(7):
+            self._side_grid.setColumnStretch(c, 1 if c == cols else 0)
 
     def _install_shortcuts(self):
         for s in self._shortcuts:

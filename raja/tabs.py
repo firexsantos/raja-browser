@@ -1,4 +1,5 @@
 """Tab, tampilan web, dan sidebar tab vertikal."""
+import json
 import re
 import time
 
@@ -277,6 +278,18 @@ class TabList(QListWidget):
         self._tick = QTimer(self, interval=1500, timeout=self.viewport().update)
         self._tick.start()
 
+    def mimeData(self, items):
+        """Selain data internal (untuk mengurutkan), bawa URL + judul tab agar bisa dijatuhkan ke bookmark bar."""
+        md = super().mimeData(items)
+        tabs = [it.data(ROLE_TAB) for it in items if it.data(ROLE_TAB) is not None]
+        urls = [t.current_url() for t in tabs if t.current_url().scheme() in ("http", "https", "file", "ftp")]
+        if urls:
+            md.setUrls(urls)
+            md.setText("\n".join(u.toString() for u in urls))
+            md.setData("application/x-raja-tab-titles",
+                       json.dumps([t.title for t in tabs if t.current_url() in urls]).encode())
+        return md
+
     def set_vertical(self, vertical):
         if vertical:
             self.setFlow(QListWidget.Flow.TopToBottom)
@@ -532,6 +545,19 @@ class PinnedGrid(QWidget):
 
     def mouseMoveEvent(self, e):
         pos = e.position()
+        if self._press is not None and not self.rect().adjusted(-6, -6, 6, 6).contains(pos.toPoint()):
+            # diseret keluar kisi → seret sistem berisi URL (mis. ke bookmark bar)
+            tabs = self.tabs()
+            src = self._press[0]
+            self._press = self._drop = None
+            self.unsetCursor()
+            self.update()
+            if src < len(tabs):
+                from PySide6.QtGui import QDrag
+                drag = QDrag(self)
+                drag.setMimeData(self.tablist.mimeData([tabs[src].item]))
+                drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.LinkAction)
+            return
         if self._press is not None and (pos - self._press[1]).manhattanLength() > 8:
             i = self.index_at(pos)
             self._drop = i if i >= 0 else len(self.tabs()) - 1

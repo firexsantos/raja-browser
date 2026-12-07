@@ -99,8 +99,48 @@ class BookmarkBar(QToolBar):
         self.setFloatable(False)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.setIconSize(QSize(14, 14))
+        self.setAcceptDrops(True)
         browser.bookmarks.changed.connect(self.rebuild)
         self.rebuild()
+
+    # ---- jatuhkan tab (dari sidebar) atau tautan halaman ke bilah ini → jadi bookmark
+    def _drop_urls(self, md):
+        return [u for u in md.urls() if u.scheme() in ("http", "https", "file", "ftp")] if md.hasUrls() else []
+
+    def dragEnterEvent(self, e):
+        if self._drop_urls(e.mimeData()):
+            e.setDropAction(Qt.DropAction.CopyAction)
+            e.accept()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        self.dragEnterEvent(e)
+
+    def dropEvent(self, e):
+        md = e.mimeData()
+        urls = self._drop_urls(md)
+        if not urls:
+            return e.ignore()
+        titles = []
+        if md.hasFormat("application/x-raja-tab-titles"):
+            try:
+                titles = json.loads(bytes(md.data("application/x-raja-tab-titles")).decode())
+            except ValueError:
+                titles = []
+        store = self.browser.bookmarks
+        new = 0
+        for i, u in enumerate(urls):
+            url = u.toString()
+            title = titles[i] if i < len(titles) and titles[i] else (u.host() or url)
+            if store.find(url) is None:
+                new += 1
+            store.add(url, title, BAR, save=False)
+        store.save()
+        e.setDropAction(Qt.DropAction.CopyAction)
+        e.accept()
+        if hasattr(self.browser, "flash"):
+            self.browser.flash(f"{new} bookmark ditambahkan ke bilah" if new else "Sudah ada di bookmark", 2500)
 
     def _open(self, url, mods=None):
         self.browser.navigate(QUrl(url))
