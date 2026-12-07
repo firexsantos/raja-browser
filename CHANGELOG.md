@@ -2,6 +2,15 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (desktop)
+- **Asisten Raja tahap 2 — berinteraksi dengan halaman**: melihat tombol/tautan/kolom di halaman, mengisi kolom
+  teks, memilih opsi, mencentang, mengklik, dan menggulir. Contoh: "isi formulir ini: nama Budi, kota Bandung".
+  Tindakan berisiko (mengirim formulir, beli/bayar, hapus, posting, setuju syarat, dll.) selalu meminta izin
+  lewat bilah **Izinkan / Tolak** sambil elemennya ditandai ungu di halaman. Kolom kata sandi tidak pernah diisi
+  asisten (kata sandi tidak pernah terkirim ke server AI), dan tab privat tidak disentuh.
+
 ## [0.9.21] - 2026-12-07
 
 ### Ditambahkan (desktop)

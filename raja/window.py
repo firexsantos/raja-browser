@@ -1902,7 +1902,7 @@ class MainWindow(QMainWindow):
     def _status(self, msg, ms, link=False):
         self._tip_link = link
         lbl, card = self.status_tip, self.card
-        width = max(120, card.width() // 2)
+        width = max(160, min(card.width() - 12, max(card.width() // 2, 420)))
         lbl.setText(lbl.fontMetrics().elidedText(msg, Qt.TextElideMode.ElideMiddle, width - 20))
         lbl.adjustSize()
         lbl.move(6, card.height() - lbl.height() - 6)
