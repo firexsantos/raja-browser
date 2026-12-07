@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.17] - 2026-12-07
 
 ### Diperbaiki (desktop)
 - **Ctrl+T (dan pintasan lain yang juga ada di menu ☰) tidak berfungsi**: tombolnya terdaftar dua kali (pintasan
