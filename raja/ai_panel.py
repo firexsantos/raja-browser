@@ -157,7 +157,8 @@ class AIPanel(QWidget):
 
     def view_for(self, name):
         if name not in self.views:
-            v = AIView(self.browser.profiles.get(P.AI), self.browser)
+            shared = self.browser.config.get("ai.shared_login", True)
+            v = AIView(self.browser.profiles.get(P.DEFAULT if shared else P.AI), self.browser)
             v.load(QUrl(self.providers()[name]))
             self.views[name] = v
             self.stack.addWidget(v)
@@ -170,7 +171,6 @@ class AIPanel(QWidget):
     def open_in_tab(self):
         v = self.current_view()
         if v:
-            # tab biasa memakai profil default; login AI ada di panel, jadi buka url saja
             self.browser.new_tab(v.url())
 
     def send(self, text):

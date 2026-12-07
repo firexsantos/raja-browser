@@ -191,6 +191,10 @@ class SettingsDialog(QDialog):
         f.addRow("Penyedia AI\n(Nama = URL)", self.providers)
         self.ai_default = QLineEdit(d["ai"]["default"])
         f.addRow("AI default", self.ai_default)
+        self.ai_shared = QCheckBox("Panel AI memakai login yang sama dengan tab biasa")
+        self.ai_shared.setChecked(d["ai"].get("shared_login", True))
+        self.ai_shared.setToolTip("Matikan bila ingin panel AI punya login terpisah (berlaku setelah Raja dibuka ulang)")
+        f.addRow("", self.ai_shared)
         self.template = QPlainTextEdit(d["ai"]["prompt_template"])
         self.template.setToolTip("Variabel: {title} {url} {content}")
         f.addRow("Template konteks\n{title} {url} {content}", self.template)
@@ -254,6 +258,7 @@ class SettingsDialog(QDialog):
         d["ai"]["providers"] = _parse_kv(self.providers.toPlainText()) or d["ai"]["providers"]
         d["ai"]["default"] = self.ai_default.text().strip() or next(iter(d["ai"]["providers"]))
         d["ai"]["prompt_template"] = self.template.toPlainText()
+        d["ai"]["shared_login"] = self.ai_shared.isChecked()
         self.cfg.replace(d)
         from .dns import apply_dns
         apply_dns(self.cfg)

@@ -2,6 +2,12 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Diubah (desktop)
+- **Panel AI memakai login yang sama dengan tab biasa**: sebelumnya panel memakai profil terpisah sehingga harus
+  login Claude/ChatGPT/Gemini lagi. Bisa dikembalikan ke login terpisah di Pengaturan → Container dan AI.
+
 ## [0.9.19] - 2026-12-07
 
 ### Ditambahkan (desktop)

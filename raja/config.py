@@ -80,6 +80,9 @@ DEFAULTS = {
     "ai": {
         "default": "Claude",
         "panel_width": 440,
+        # True: panel AI memakai profil utama → login Claude/ChatGPT/Gemini di tab biasa ikut terbawa.
+        # False: profil terpisah khusus panel (login sendiri).
+        "shared_login": True,
         "providers": {
             "Claude": "https://claude.ai/new",
             "ChatGPT": "https://chatgpt.com/",
