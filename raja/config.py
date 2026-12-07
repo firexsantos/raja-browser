@@ -77,6 +77,9 @@ DEFAULTS = {
         "Belanja": "#ff9800",
         "Bank": "#f44336",
     },
+    # Asisten Raja (AI yang menjalankan perintah browser, API berformat OpenAI). Kunci API disimpan terpisah
+    # di DATA_DIR/assistant-key, bukan di sini.
+    "assistant": {"provider": "DeepSeek", "base_url": "https://api.deepseek.com", "model": "deepseek-chat"},
     "ai": {
         "default": "Claude",
         "panel_width": 440,

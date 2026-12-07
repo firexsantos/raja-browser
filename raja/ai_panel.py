@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QS
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from . import js
+from .assistant import NAME as ASSIST, AssistantWidget
 from . import profiles as P
 from .tabs import QuietPage
 
@@ -110,19 +111,23 @@ class AIPanel(QWidget):
     def providers(self):
         return self.browser.config.get("ai.providers", {})
 
+    def _names(self):
+        """Penyedia chat web + "Asisten" (AI yang menjalankan perintah browser lewat API)."""
+        return [n for n in self.providers() if n != ASSIST] + [ASSIST]
+
     def refresh_providers(self):
         cur = self.combo.currentText() or self.browser.config.get("ai.default")
         self.combo.blockSignals(True)
         self.combo.clear()
-        self.combo.addItems(list(self.providers().keys()))
+        self.combo.addItems(self._names())
         idx = self.combo.findText(cur)
         self.combo.setCurrentIndex(max(0, idx))
         self.combo.blockSignals(False)
         for b in self.seg_buttons.values():
             b.deleteLater()
         self.seg_buttons = {}
-        names = list(self.providers().keys())
-        use_seg = 0 < len(names) <= 4
+        names = self._names()
+        use_seg = 0 < len(names) <= 5
         self.segbox.setVisible(use_seg)
         self.combo.setVisible(not use_seg)
         if use_seg:
@@ -136,7 +141,7 @@ class AIPanel(QWidget):
                 self.seg_buttons[name] = b
             self._sync_segments(self.combo.currentText())
         for name in list(self.views):
-            if name not in self.providers():
+            if name not in names:
                 v = self.views.pop(name)
                 self.stack.removeWidget(v)
                 v.deleteLater()
@@ -156,6 +161,9 @@ class AIPanel(QWidget):
         self.show_provider(self.combo.currentText())
 
     def view_for(self, name):
+        if name not in self.views and name == ASSIST:
+            self.views[name] = AssistantWidget(self.browser)
+            self.stack.addWidget(self.views[name])
         if name not in self.views:
             shared = self.browser.config.get("ai.shared_login", True)
             v = AIView(self.browser.profiles.get(P.DEFAULT if shared else P.AI), self.browser)
@@ -170,7 +178,7 @@ class AIPanel(QWidget):
 
     def open_in_tab(self):
         v = self.current_view()
-        if v:
+        if v and not v.url().isEmpty():
             self.browser.new_tab(v.url())
 
     def send(self, text):

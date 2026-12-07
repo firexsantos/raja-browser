@@ -2,6 +2,16 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan (desktop)
+- **Asisten Raja** (tab "Asisten" di panel AI): AI yang menjalankan perintah browser dengan bahasa biasa, mis.
+  "buka tab baru ke google.com", "cari resep rendang di tab baru", "tutup semua tab YouTube", "ringkas halaman
+  ini". Tahap 1: buka/tutup/pindah tab, buka alamat/pencarian, kembali/maju/muat ulang, membaca isi halaman.
+  Memakai API berformat OpenAI — DeepSeek (bawaan), Gemini, OpenAI, OpenRouter, atau alamat lain — dengan kunci
+  API Anda sendiri (tombol **Atur**). Kunci disimpan terpisah (izin 600), tidak ikut sinkronisasi. Tab privat
+  tidak pernah dibaca, isi halaman diperlakukan sebagai data (bukan perintah), dan ada tombol **Stop**.
+
 ## [0.9.20] - 2026-12-07
 
 ### Diubah (desktop)
