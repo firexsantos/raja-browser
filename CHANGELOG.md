@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.23] - 2026-12-08
 
 ### Diperbaiki (desktop)
 - **Video Instagram/Facebook/Threads gagal diputar** ("Maaf, kami mengalami kesulitan memutar video ini"):
