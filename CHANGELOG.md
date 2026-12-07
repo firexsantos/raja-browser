@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.16] - 2026-12-07
 
 ### Ditambahkan (desktop)
 - **Privasi WhatsApp Web** (mirip "Privacy Extension for WhatsApp Web"): pesan, pratinjau di daftar chat, foto
