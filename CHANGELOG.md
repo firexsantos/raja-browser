@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.18] - 2026-12-07
 
 ### Diperbaiki (desktop)
 - **Hasil screenshot tampak pecah di editor**: gambar latar kanvas diskalakan dengan mode cepat (nearest-neighbor)
