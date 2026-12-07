@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.19] - 2026-12-07
 
 ### Ditambahkan (desktop)
 - **6 ikon baru di dasar sidebar**: Unduhan, Screenshot, Split view, Privasi WhatsApp Web, Tab privat, Unduh video.
