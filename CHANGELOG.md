@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.22] - 2026-12-07
 
 ### Ditambahkan (desktop)
 - **Asisten Raja tahap 2 — berinteraksi dengan halaman**: melihat tombol/tautan/kolom di halaman, mengisi kolom
