@@ -2,7 +2,7 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
-## [Belum dirilis]
+## [0.9.15] - 2026-12-07
 
 ### Diubah (desktop)
 - **Tab sematan bergaya Firefox**: di sidebar vertikal, tab yang disematkan tampil sebagai kisi ikon di bagian atas
