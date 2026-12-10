@@ -2,6 +2,14 @@
 
 Semua perubahan penting Raja Browser dicatat di sini. Format versi: `MAYOR.MINOR.PATCH`.
 
+## [Belum dirilis]
+
+### Ditambahkan
+- **Versi macOS (.dmg)** untuk Mac Apple Silicon (M1/M2/M3/M4), macOS 12 ke atas: buka .dmg lalu seret Raja
+  Browser ke Applications. Aplikasi belum ditandatangani sertifikat Apple, jadi pembukaan pertama perlu
+  System Settings → Privacy & Security → **Open Anyway** (lihat README). Update di macOS berupa notifikasi +
+  tautan unduhan .dmg baru.
+
 ## [0.9.24] - 2026-12-08
 
 ### Diperbaiki

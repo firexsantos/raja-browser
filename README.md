@@ -31,10 +31,17 @@ Unduh dari halaman **[Releases](https://github.com/firexsantos/raja-browser/rele
 |---|---|---|
 | Windows 10/11 | `raja-browser-<versi>-setup.exe` | Jalankan installer. Tidak butuh hak admin. |
 | Debian / Ubuntu | `raja-browser_<versi>_amd64.deb` | `sudo apt install ./raja-browser_<versi>_amd64.deb` |
+| macOS 12+ (Apple Silicon M1/M2/M3/M4) | `raja-browser-<versi>-macos-arm64.dmg` | Buka .dmg, seret **Raja Browser** ke **Applications**. Pembukaan pertama: lihat catatan macOS di bawah. |
 | Dari source (Linux) | — | `./run.sh` (lalu opsional `./install-desktop.sh` untuk menu aplikasi) |
 | Android 8.0+ | `raja-browser-<versi>-android.apk` | Pasang di HP (aktifkan "sumber tidak dikenal"). Aplikasi terpisah berbasis WebView dengan password, sinkronisasi, pemblokir iklan, panel AI — lihat [android/](android/) |
 
 Keaslian file bisa dicek dengan `SHA256SUMS` di halaman rilis.
+
+**Catatan macOS:** aplikasi belum ditandatangani sertifikat Apple Developer, jadi macOS menolak membukanya pada
+percobaan pertama ("tidak dapat dibuka" / "rusak"). Cara membukanya: klik **Done/OK**, buka **System Settings →
+Privacy & Security**, gulir ke bawah, klik **Open Anyway** untuk Raja Browser. Atau lewat Terminal:
+`xattr -dr com.apple.quarantine "/Applications/Raja Browser.app"`. Cukup sekali; setelah itu bisa dibuka biasa.
+Update di macOS: Raja memberi tahu bila ada versi baru, lalu unduh dan pasang .dmg baru dengan cara yang sama.
 
 ## Fitur
 
@@ -103,6 +110,7 @@ saat aplikasi ditutup.
 |---|---|
 | Installer Windows | Installer baru dijalankan diam-diam, lalu aplikasi dibuka ulang |
 | Paket .deb | `apt` lewat `pkexec` (minta password sekali) |
+| macOS (.dmg) | Notifikasi + tautan unduhan .dmg baru |
 | Source (git) | `git pull` + `pip install -r requirements.txt` |
 
 Pengaturannya ada di menu ⋮ → **Tentang dan update**.
@@ -151,7 +159,7 @@ scripts/release.sh      menerbitkan versi baru
 - Uji: `.venv/bin/python tests/test_importer.py`
 - Build `.deb` lokal: `PYTHON=.venv/bin/python bash packaging/linux/build_deb.sh`
 - Rilis: catat perubahan di `CHANGELOG.md` di bawah `## [Belum dirilis]`, lalu `bash scripts/release.sh X.Y.Z`.
-  GitHub Actions membangun `.deb` dan `.exe` lalu menerbitkan Release.
+  GitHub Actions membangun `.deb`, `.exe`, `.dmg` (macOS arm64), dan `.apk` lalu menerbitkan Release.
 - **Raja Cloud:** pasang server dari `server/` di VPS, lalu isi `CLOUD_SERVER` (dan `CLOUD_INVITE` bila perlu)
   di `raja/config.py` dengan alamat server Anda. Browser lalu menawarkan backup opt-in ke server itu,
   tetap end-to-end terenkripsi. Kosongkan `CLOUD_SERVER` untuk mematikan tawaran ini.

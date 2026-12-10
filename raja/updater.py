@@ -5,6 +5,7 @@ Cara memasang dipilih otomatis sesuai cara aplikasi dijalankan:
   - "deb"     : dipasang dari .deb di /opt       -> unduh .deb, pasang lewat pkexec (minta password)
   - "git"     : dijalankan dari clone git        -> git pull + pip install, jalankan ulang
   - "portable": biner Linux di luar /opt         -> hanya notifikasi + tautan unduhan
+  - "mac"     : aplikasi macOS (.app dari .dmg)  -> hanya notifikasi + tautan unduhan .dmg
 
 Rilis diambil dari GitHub Releases. Setiap file diverifikasi dengan SHA256SUMS sebelum dipasang.
 """
@@ -40,6 +41,8 @@ def install_kind():
     if getattr(sys, "frozen", False):
         if sys.platform == "win32":
             return "windows"
+        if sys.platform == "darwin":
+            return "mac"
         if str(Path(sys.executable).resolve()).startswith("/opt/raja-browser"):
             return "deb"
         return "portable"
@@ -49,7 +52,7 @@ def install_kind():
 
 
 KIND_LABEL = {"windows": "Installer Windows", "deb": "Paket .deb", "git": "Source (git)",
-              "portable": "Portabel", "source": "Source"}
+              "portable": "Portabel", "source": "Source", "mac": "macOS (.dmg)"}
 
 
 def changelog_section(text, version):
@@ -181,8 +184,8 @@ class Updater(QObject):
             self.prepared = info
             self.ready.emit(info)
             return
-        if self.kind in ("portable", "source"):
-            return  # tidak bisa dipasang otomatis; notifikasi saja
+        if self.kind in ("portable", "source", "mac"):
+            return  # tidak bisa dipasang otomatis; notifikasi saja (macOS: unduh .dmg baru)
         threading.Thread(target=self._download, args=(info,), daemon=True).start()
 
     def _download(self, info):

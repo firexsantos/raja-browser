@@ -2120,7 +2120,7 @@ class MainWindow(QMainWindow):
 
     def install_update(self):
         u = self.updater
-        if u.kind in ("portable", "source") or not u.latest:
+        if u.kind in ("portable", "source", "mac") or not u.latest:
             if u.latest:
                 self.new_tab(QUrl(u.latest["url"]))
             return

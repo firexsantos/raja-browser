@@ -48,12 +48,54 @@ a.binaries = [e for e in a.binaries if _keep(e)]
 a.datas = [e for e in a.datas if _keep(e)]
 
 pyz = PYZ(a.pure)
+IS_MAC = sys.platform == "darwin"
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
     name="raja-browser",
     console=False,
-    icon=str(root / "assets" / "raja.ico"),
+    icon=None if IS_MAC else str(root / "assets" / "raja.ico"),
     version=None,
+    argv_emulation=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="raja-browser", strip=False, upx=False)
+
+if IS_MAC:
+    import re as _re
+    import struct
+
+    VERSION = _re.search(r'__version__ = "([^"]+)"', (root / "raja" / "__init__.py").read_text()).group(1)
+
+    def _icns(out):
+        """Ikon .icns dari PNG yang ada (format icns modern berisi PNG) — tanpa iconutil/Pillow."""
+        chunks = b""
+        for kind, size in ((b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"icp4", 16), (b"icp5", 32),
+                           (b"icp6", 64)):
+            png = root / "assets" / "icons" / f"raja-{size}.png"
+            if png.exists():
+                data = png.read_bytes()
+                chunks += kind + struct.pack(">I", len(data) + 8) + data
+        out.write_bytes(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
+        return str(out)
+
+    app = BUNDLE(
+        coll,
+        name="Raja Browser.app",
+        icon=_icns(Path(workpath) / "raja.icns"),
+        bundle_identifier="app.rajabrowser.desktop",
+        version=VERSION,
+        info_plist={
+            "CFBundleName": "Raja Browser",
+            "CFBundleDisplayName": "Raja Browser",
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
+            "LSMinimumSystemVersion": "12.0",
+            "NSHighResolutionCapable": True,
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            # izin yang diminta situs web (video call, rekam suara, berbagi lokasi)
+            "NSCameraUsageDescription": "Situs web yang Anda buka meminta akses kamera.",
+            "NSMicrophoneUsageDescription": "Situs web yang Anda buka meminta akses mikrofon.",
+            "NSLocationUsageDescription": "Situs web yang Anda buka meminta lokasi Anda.",
+            "CFBundleURLTypes": [{"CFBundleURLName": "Web", "CFBundleURLSchemes": ["http", "https"]}],
+        },
+    )

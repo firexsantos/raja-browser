@@ -73,6 +73,40 @@ jobs:
           name: exe
           path: dist/*-setup.exe
 
+  macos:
+    name: Aplikasi macOS .dmg
+    runs-on: macos-latest   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: pip install -r requirements.txt pyinstaller
+      - name: Cek versi cocok dengan tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(python -c 'import raja;print(raja.__version__)')" = "${GITHUB_REF_NAME}"
+      - name: PyInstaller (.app)
+        run: python -m PyInstaller packaging/raja.spec --noconfirm --clean --distpath dist --workpath build
+      - name: Uji biner hasil build
+        run: |
+          "dist/Raja Browser.app/Contents/MacOS/raja-browser" --version
+          "dist/Raja Browser.app/Contents/MacOS/raja-browser" --selftest
+      - name: Tanda tangan ad-hoc (wajib agar biner arm64 mau jalan)
+        run: codesign --force --deep --sign - "dist/Raja Browser.app" && codesign --verify --deep "dist/Raja Browser.app"
+      - name: Buat .dmg
+        run: |
+          VER=$(python -c 'import raja;print(raja.__version__)')
+          mkdir -p dmg out
+          cp -R "dist/Raja Browser.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Raja Browser $VER" -srcfolder dmg -ov -format UDZO "out/raja-browser-$VER-macos-arm64.dmg"
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: out/*.dmg
+
   android:
     name: APK Android
     runs-on: ubuntu-latest
@@ -128,7 +162,7 @@ jobs:
 
   release:
     name: Terbitkan rilis
-    needs: [linux, windows, android]
+    needs: [linux, windows, macos, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
